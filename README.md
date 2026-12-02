@@ -11,9 +11,11 @@
 [![PHP 7.4 to 8.5](https://img.shields.io/badge/PHP-7.4%E2%80%938.5-777bb4)](#requirements)
 [![WordPress 6.5+](https://img.shields.io/badge/WordPress-6.5%2B-21759b)](#requirements)
 
-A WordPress security and hardening plugin. It hardens your site against common
-attacks, adds two-factor login and login protection, and makes every new admin
-or role upgrade wait for the site owner's 2FA-confirmed approval.
+Most WordPress break-ins end the same way: the attacker makes themselves an
+administrator. This plugin closes that door. Every new admin and every role
+upgrade waits until you, the site owner, approve it with the authenticator app
+on your phone. It also adds two-factor login and stops password guessing on
+every login path.
 
 This repository holds the free plugin for WordPress.org.
 Every feature in it is free, with no locked or expiring features.
@@ -25,16 +27,58 @@ Every feature in it is free, with no locked or expiring features.
 
 **Try it now:** [open a demo site in your browser](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/baltorotech/baltoro-secure-my-site/main/.wordpress-org/blueprints/blueprint.json) with WordPress Playground. It runs entirely in your browser, with nothing to install, and resets when you close the tab.
 
+## 35 protections, all free
+
+Everything below is in the plugin today, at no cost. See [HARDENING.md](HARDENING.md) for how each one works.
+
+### Stops password guessing
+
+- Locks out an address after 5 failed logins in 15 minutes
+- Lockouts double on each repeat, up to a day
+- Treats a whole IPv6 network as one address, so attackers can't hop around the limit
+- Locks an account that's attacked from many places at once
+- Never locks you out on a browser you've used before
+- Counts tries at "admin", "root" and similar names as extra suspicious
+- Refuses new accounts named "admin", "administrator", "root" and the like
+- Covers every way in: the login form, XML-RPC, the REST API and WooCommerce
+- Shows one generic error, so attackers can't tell which usernames exist
+- Takes the same time for real and fake usernames, so timing doesn't give them away
+- Sees real visitor addresses behind Cloudflare or a load balancer
+- Lets you list your own addresses so they're never locked out
+
+### Two-factor login
+
+- Works with Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden and more
+- Draws the setup QR code in your browser, so the secret never leaves your site
+- Email codes for people without an app, with expiry and retry limits
+- 10 one-time backup codes for a lost phone, stored scrambled
+- Required for administrators by default, after a 7-day grace period
+- Wrong codes count as failed logins
+- No way to skip the code step
+- XML-RPC and the REST API refuse a password alone
+- Turning off your own app needs a current code; admins can reset a user's lost phone
+
+### Owner approval for new admins
+
+- Every new admin and role upgrade gets no powers until you approve it from your phone
+- Catches every route: the Users screen, other plugins, the REST API, XML-RPC and direct database edits
+- Approvals are signed with a key in wp-config.php, so they can't be faked in the database
+- A later role change, or a password or email changed in the database, needs approving again
+- Powers a plugin adds to a role wait for your approval too
+- Only you can switch the plugin off or change your account, so a stolen admin session can't take over
+- Authenticator secrets are encrypted
+- A must-use plugin keeps approvals working even if the plugin's files are tampered with
+- Open registration can't hand out admin roles
+- Emails you when something is waiting, without being able to approve anything itself
+
+### Safety nets
+
+- Every protection can be switched off and undone
+- Backs up and checks wp-config.php before every change
+- A recovery switch in wp-config.php gets you back in if you're locked out
+- No account, no cloud, no tracking: everything runs on your own site
+
 ![Approvals: new admins and role upgrades wait until the site owner approves them with an authenticator app](.wordpress-org/screenshot-1.png)
-
-## Features
-
-- **Owner approval for new admins:** every new administrator, and every role upgrade, gets no extra powers until you approve it with a code from your authenticator app.
-- **Two-factor login:** authenticator apps, email codes and one-time backup codes, enforced by role.
-- **Login protection:** limits failed logins and locks out attackers on every login path, including XML-RPC and application passwords.
-- **Safe by design:** every change can be undone, file edits are backed up and checked, and a recovery constant gets you back in if you're locked out.
-
-**Full list:** [everything the plugin protects, in plain words](HARDENING.md).
 
 ## How you can help
 
