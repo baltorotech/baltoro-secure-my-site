@@ -1,11 +1,34 @@
 # Baltoro Secure My Site
 
+<!-- When the WordPress.org listing is live, uncomment these badges and the listing link below.
+[![WordPress.org version](https://img.shields.io/wordpress/plugin/v/baltoro-secure-my-site)](https://wordpress.org/plugins/baltoro-secure-my-site/)
+[![Active installs](https://img.shields.io/wordpress/plugin/installs/baltoro-secure-my-site)](https://wordpress.org/plugins/baltoro-secure-my-site/)
+[![Rating](https://img.shields.io/wordpress/plugin/stars/baltoro-secure-my-site)](https://wordpress.org/plugins/baltoro-secure-my-site/reviews/)
+-->
+[![License: GPL v2 or later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
+[![PHP 7.4 to 8.5](https://img.shields.io/badge/PHP-7.4%E2%80%938.5-777bb4)](#requirements)
+[![WordPress 6.5+](https://img.shields.io/badge/WordPress-6.5%2B-21759b)](#requirements)
+
 A WordPress security and hardening plugin. It hardens your site against common
 attacks, adds two-factor login and login protection, and makes every new admin
 or role upgrade wait for the site owner's 2FA-confirmed approval.
 
-This repository holds the free plugin, which is published on WordPress.org.
+This repository holds the free plugin for WordPress.org.
 Every feature in it is free, with no locked or expiring features.
+
+**Install:** coming soon to WordPress.org.
+<!-- When live, replace the line above with:
+**Install:** [Baltoro Secure My Site on WordPress.org](https://wordpress.org/plugins/baltoro-secure-my-site/), or search for "Baltoro Secure My Site" under Plugins > Add New.
+-->
+
+![Approvals: new admins and role upgrades wait until the site owner approves them with an authenticator app](.wordpress-org/screenshot-1.png)
+
+## Features
+
+- **Owner approval for new admins:** every new administrator, and every role upgrade, gets no extra powers until you approve it with a code from your authenticator app.
+- **Two-factor login:** authenticator apps, email codes and one-time backup codes, enforced by role.
+- **Login protection:** limits failed logins and locks out attackers on every login path, including XML-RPC and application passwords.
+- **Safe by design:** every change can be undone, file edits are backed up and checked, and a recovery constant gets you back in if you're locked out.
 
 ## Requirements
 
