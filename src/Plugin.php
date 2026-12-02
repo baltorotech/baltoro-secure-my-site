@@ -1,0 +1,67 @@
+<?php
+/**
+ * Main plugin class: boots modules.
+ *
+ * @package SWPH
+ */
+
+namespace SWPH;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Boots the plugin once and holds the list of modules.
+ */
+final class Plugin {
+
+	/**
+	 * Whether boot() has run.
+	 *
+	 * @var bool
+	 */
+	private static $booted = false;
+
+	/**
+	 * Module class names. Each implements Module.
+	 *
+	 * @var string[]
+	 */
+	private static $modules = array(
+		Admin\Page::class,
+		Login\Protection::class,
+		TwoFactor\Manager::class,
+		Gate\Gate::class,
+	);
+
+	/**
+	 * Boot the plugin. Runs on plugins_loaded.
+	 */
+	public static function boot(): void {
+		if ( self::$booted ) {
+			return;
+		}
+		self::$booted = true;
+
+		/**
+		 * Filters the list of module classes to load.
+		 *
+		 * @param string[] $modules Fully qualified class names implementing \SWPH\Module.
+		 */
+		$modules = apply_filters( 'swph_modules', self::$modules );
+
+		foreach ( $modules as $class_name ) {
+			if ( is_string( $class_name ) && class_exists( $class_name ) && is_subclass_of( $class_name, Module::class ) ) {
+				( new $class_name() )->register();
+			}
+		}
+
+		do_action( 'swph_loaded' );
+	}
+
+	/**
+	 * Whether the emergency recovery constant is set, which pauses lockouts, 2FA and approvals.
+	 */
+	public static function in_recovery_mode(): bool {
+		return defined( 'SWPH_RECOVERY_MODE' ) && true === SWPH_RECOVERY_MODE;
+	}
+}
