@@ -1,3 +1,5 @@
+![Baltoro Secure My Site: security hardening, two-factor login and owner approval for new admins](.wordpress-org/banner-1544x500.png)
+
 # Baltoro Secure My Site
 
 <!-- When the WordPress.org listing is live, uncomment these badges and the listing link below.
