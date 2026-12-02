@@ -1,6 +1,6 @@
 name: Feature
 description: A new feature or hardening measure
-labels: ["type:feature"]
+labels: ["enhancement"]
 body:
   - type: textarea
     id: problem

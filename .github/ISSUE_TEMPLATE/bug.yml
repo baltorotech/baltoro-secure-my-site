@@ -1,6 +1,6 @@
 name: Bug
 description: Something isn't working. For security vulnerabilities, see SECURITY.md instead.
-labels: ["type:bug"]
+labels: ["bug"]
 body:
   - type: textarea
     id: what
