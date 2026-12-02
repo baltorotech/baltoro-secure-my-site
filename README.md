@@ -21,6 +21,8 @@ Every feature in it is free, with no locked or expiring features.
 **Install:** [Baltoro Secure My Site on WordPress.org](https://wordpress.org/plugins/baltoro-secure-my-site/), or search for "Baltoro Secure My Site" under Plugins > Add New.
 -->
 
+**Try it now:** [open a demo site in your browser](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/baltorotech/baltoro-secure-my-site/main/.wordpress-org/blueprints/blueprint.json) with WordPress Playground. It runs entirely in your browser, with nothing to install, and resets when you close the tab.
+
 ![Approvals: new admins and role upgrades wait until the site owner approves them with an authenticator app](.wordpress-org/screenshot-1.png)
 
 ## Features
@@ -29,6 +31,18 @@ Every feature in it is free, with no locked or expiring features.
 - **Two-factor login:** authenticator apps, email codes and one-time backup codes, enforced by role.
 - **Login protection:** limits failed logins and locks out attackers on every login path, including XML-RPC and application passwords.
 - **Safe by design:** every change can be undone, file edits are backed up and checked, and a recovery constant gets you back in if you're locked out.
+
+## How you can help
+
+New contributors are welcome, and you don't need to be a security expert.
+
+- **Pick a starter task:** [good first issues](https://github.com/baltorotech/baltoro-secure-my-site/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small and well described. Comment on one to claim it.
+- **Test it:** try the [demo site](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/baltorotech/baltoro-secure-my-site/main/.wordpress-org/blueprints/blueprint.json) or install it on a test site, and [report anything odd](https://github.com/baltorotech/baltoro-secure-my-site/issues/new/choose).
+- **Improve the words:** clearer help text, FAQ entries and docs make a big difference for site owners.
+- **Ask or suggest:** questions and ideas go in [Discussions](https://github.com/baltorotech/baltoro-secure-my-site/discussions).
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request, and
+please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Requirements
 
