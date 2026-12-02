@@ -1,0 +1,16 @@
+/.git
+/.github
+/tests
+/vendor
+/node_modules
+/build
+composer.json
+composer.lock
+phpcs.xml.dist
+phpunit.xml.dist
+.distignore
+.gitignore
+/.wordpress-org
+README.md
+CONTRIBUTING.md
+SECURITY.md

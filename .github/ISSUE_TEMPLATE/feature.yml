@@ -1,0 +1,27 @@
+name: Feature
+description: A new feature or hardening measure
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What threat or user need does this address, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A checklist the feature must meet to be done.
+      value: |
+        - [ ]
+        - [ ] Tests added
+        - [ ] Passes Plugin Check
+        - [ ] readme.txt updated
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
