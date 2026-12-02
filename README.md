@@ -32,6 +32,8 @@ Every feature in it is free, with no locked or expiring features.
 - **Login protection:** limits failed logins and locks out attackers on every login path, including XML-RPC and application passwords.
 - **Safe by design:** every change can be undone, file edits are backed up and checked, and a recovery constant gets you back in if you're locked out.
 
+**Full list:** [everything the plugin protects, in plain words](HARDENING.md).
+
 ## How you can help
 
 New contributors are welcome, and you don't need to be a security expert.
