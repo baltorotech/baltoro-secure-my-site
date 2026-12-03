@@ -72,6 +72,10 @@ Add `define( 'SWPH_RECOVERY_MODE', true );` to wp-config.php. That pauses lockou
 
 Yes. Shop customers count as basic accounts, so they never need approval, and login limits cover the My Account form.
 
+= Do login limits cover single sign-on (SSO)? =
+
+No. Login limits do not cover sign-ins through Jetpack SSO or other services that handle logins separately. Those services check their own logins.
+
 = Does it work on multisite? =
 
 Login protection and two-factor login do. Owner approvals are not available on multisite yet.
