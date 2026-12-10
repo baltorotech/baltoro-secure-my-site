@@ -1,0 +1,20 @@
+.swph-summary{display:flex;align-items:center;gap:24px;margin:16px 0 8px;flex-wrap:wrap}
+.swph-summary__text{font-size:14px;margin:0 0 8px}
+.swph-score{display:flex;flex-direction:column;align-items:center;justify-content:center;width:112px;height:112px;border-radius:50%;border:8px solid #c3c4c7;background:#fff;box-sizing:border-box}
+.swph-score--good{border-color:#00a32a}
+.swph-score--fair{border-color:#dba617}
+.swph-score--poor{border-color:#d63638}
+.swph-score__num{font-size:32px;font-weight:600;line-height:1}
+.swph-score__label{font-size:12px;color:#50575e;margin-top:4px}
+.swph-arrow{font-size:28px;color:#50575e}
+.swph-checks td{vertical-align:middle}
+.swph-checks__status{width:90px}
+.swph-checks__action{width:150px;text-align:right}
+.swph-checks__action form{margin:0}
+.swph-help{display:inline-block;margin-top:4px;color:#1d2327}
+.swph-pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#f0f0f1;color:#1d2327}
+.swph-pill--pass{background:#edfaef;color:#00631a}
+.swph-pill--warn{background:#fcf9e8;color:#6e4e00}
+.swph-pill--fail{background:#fcf0f1;color:#8a1f21}
+.swph-setup label{display:inline-block;margin:4px 0}
+@media (max-width:782px){.swph-checks__status,.swph-checks__action{width:auto}.swph-checks__action{text-align:left}}

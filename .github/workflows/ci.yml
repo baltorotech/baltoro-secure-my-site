@@ -50,3 +50,45 @@ jobs:
       - uses: wordpress/plugin-check-action@v1
         with:
           build-dir: build/baltoro-secure-my-site
+
+  smoke:
+    name: WordPress ${{ matrix.wp }} with WP_DEBUG (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wp: '7.2'
+            php: '7.4'
+          - wp: '7.2'
+            php: '8.5'
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli
+          tools: wp-cli
+          coverage: none
+      - name: Build release folder
+        run: |
+          mkdir -p build/baltoro-secure-my-site
+          rsync -a --exclude-from=.distignore ./ build/baltoro-secure-my-site/
+      - name: Activate, apply every fix, load every screen, uninstall
+        env:
+          WP_DIR: /tmp/wordpress
+          WP_VERSION: ${{ matrix.wp }}
+          PLUGIN_DIR: ${{ github.workspace }}/build/baltoro-secure-my-site
+          DB_HOST: 127.0.0.1:3306
+        run: bash tests/smoke/run.sh
+      - name: Show the debug log
+        if: always()
+        run: cat /tmp/wp-debug.log || true

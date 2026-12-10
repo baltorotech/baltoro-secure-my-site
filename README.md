@@ -2,32 +2,29 @@
 
 # Baltoro Secure My Site
 
-<!-- When the WordPress.org listing is live, uncomment these badges and the listing link below.
 [![WordPress.org version](https://img.shields.io/wordpress/plugin/v/baltoro-secure-my-site)](https://wordpress.org/plugins/baltoro-secure-my-site/)
 [![Active installs](https://img.shields.io/wordpress/plugin/installs/baltoro-secure-my-site)](https://wordpress.org/plugins/baltoro-secure-my-site/)
 [![Rating](https://img.shields.io/wordpress/plugin/stars/baltoro-secure-my-site)](https://wordpress.org/plugins/baltoro-secure-my-site/reviews/)
--->
 [![License: GPL v2 or later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
 [![PHP 7.4 to 8.5](https://img.shields.io/badge/PHP-7.4%E2%80%938.5-777bb4)](#requirements)
 [![WordPress 6.5+](https://img.shields.io/badge/WordPress-6.5%2B-21759b)](#requirements)
 
-Most WordPress break-ins end the same way: the attacker makes themselves an
-administrator. This plugin closes that door. Every new admin and every role
-upgrade waits until you, the site owner, approve it with the authenticator app
-on your phone. It also adds two-factor login and stops password guessing on
-every login path.
+Worried your WordPress site could get hacked? Most break-ins start with a
+guessed password or a weak setting, and end with the attacker making
+themselves an administrator. This plugin blocks every step: it stops password
+guessing on every login path, adds two-factor login, closes common WordPress
+holes with one click, and makes every new admin and role upgrade wait until
+you, the site owner, approve it with the authenticator app on your phone. A
+security score shows you what's left to fix.
 
 This repository holds the free plugin for WordPress.org.
 Every feature in it is free, with no locked or expiring features.
 
-**Install:** coming soon to WordPress.org.
-<!-- When live, replace the line above with:
 **Install:** [Baltoro Secure My Site on WordPress.org](https://wordpress.org/plugins/baltoro-secure-my-site/), or search for "Baltoro Secure My Site" under Plugins > Add New.
--->
 
 **Try it now:** [open a demo site in your browser](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/baltorotech/baltoro-secure-my-site/main/.wordpress-org/blueprints/blueprint.json) with WordPress Playground. It runs entirely in your browser, with nothing to install, and resets when you close the tab.
 
-## 35 protections, all free
+## 65 protections, all free
 
 Everything below is in the plugin today, at no cost. See [HARDENING.md](HARDENING.md) for how each one works.
 
@@ -74,9 +71,54 @@ Everything below is in the plugin today, at no cost. See [HARDENING.md](HARDENIN
 ### Safety nets
 
 - Every protection can be switched off and undone
-- Backs up and checks wp-config.php before every change
+- Checks your site still loads after every file change, and undoes it if not
 - A recovery switch in wp-config.php gets you back in if you're locked out
 - No account, no cloud, no tracking: everything runs on your own site
+
+### Security score and setup
+
+- A score out of 100, with every check explained in plain words
+- One-click fixes, and clear steps for anything the plugin can't fix
+- A one-step setup screen with the safe settings ticked for you
+
+### Closes common WordPress holes
+
+- Limits XML-RPC (Jetpack and the app keep working) or turns it off
+- Hides the user list in the REST API from visitors
+- Blocks author scans, author sitemaps and author names in embeds
+- Turns off pingbacks and trackbacks
+- Turns off the theme and plugin file editor
+- Hides PHP errors from visitors
+- Uses HTTPS for logins and the admin area
+- Locks the sign-up settings, so a plugin bug can't open them
+- Allows application passwords only for the roles you choose
+- Optional custom login address, off by default
+
+### Security headers
+
+- nosniff, so uploads can't run as scripts
+- Referrer-Policy
+- Clickjacking protection
+- Hides X-Powered-By
+- HSTS on HTTPS sites
+
+### Server rules (.htaccess)
+
+- Blocks PHP files in uploads
+- Blocks direct access to wp-includes
+- Protects wp-config.php, .htaccess, readme.html, license.txt and install.php
+- Turns off folder listings
+- Blocks backups, logs, database dumps, .git and .env files
+- Checks your site after each change and rolls back if it breaks
+- Shows matching rules for nginx
+
+### Signs of tampering
+
+- Finds administrator accounts hidden from the Users screen
+- Watches must-use plugins and drop-ins for new or changed files
+- Checks core files against the official WordPress.org checksums
+- Checks file permissions
+- Points out unused plugins and themes
 
 ![Approvals: new admins and role upgrades wait until the site owner approves them with an authenticator app](.wordpress-org/screenshot-1.png)
 
@@ -105,8 +147,8 @@ composer lint   # WordPress Coding Standards and PHP compatibility
 composer test   # PHPUnit
 ```
 
-CI also runs the unit tests on every supported PHP version and runs
-WordPress's Plugin Check. See [CONTRIBUTING.md](CONTRIBUTING.md) before you
+CI also runs the unit tests on every supported PHP version, runs
+WordPress's Plugin Check, and tests a real WordPress site with WP_DEBUG on. See [CONTRIBUTING.md](CONTRIBUTING.md) before you
 open a pull request.
 
 ## Security
