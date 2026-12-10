@@ -317,4 +317,27 @@ class GateTest extends TestCase {
 		unset( $this->site[ \SWPH_Gate_Enforcer::OPTION ]['armed_sig'] );
 		$this->assertFalse( \SWPH_Gate_Enforcer::armed() );
 	}
+
+	public function test_owner_can_be_named_on_a_site_that_never_had_one() {
+		$this->assertTrue( Gate::can_claim() );
+	}
+
+	public function test_approved_admin_cannot_claim_ownership_when_the_owner_signature_breaks() {
+		$owner = $this->user( 1, array( 'administrator' => true ) );
+		$this->arm( 1, array( $this->user( 2, array( 'administrator' => true ) ) ) );
+		$owner->user_pass = '$wp$changed-in-the-database';
+		\SWPH_Gate_Enforcer::flush();
+		$this->assertSame( 0, \SWPH_Gate_Enforcer::owner(), 'owner signature no longer holds' );
+		$this->assertTrue( $this->can( 2 ), 'the approved admin still has powers' );
+		$this->assertFalse( Gate::can_claim() );
+	}
+
+	public function test_owner_cannot_be_named_again_after_the_key_is_lost() {
+		$this->user( 1, array( 'administrator' => true ) );
+		$this->arm();
+		\SWPH_Gate_Enforcer::$runtime_key = '';
+		\SWPH_Gate_Enforcer::flush();
+		$this->assertFalse( \SWPH_Gate_Enforcer::armed() );
+		$this->assertFalse( Gate::can_claim(), 'a stored owner still needs recovery mode' );
+	}
 }

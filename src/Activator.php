@@ -20,6 +20,11 @@ final class Activator {
 	const VERSION_OPTION = 'swph_version';
 
 	/**
+	 * Option that remembers the .htaccess rules while the plugin is switched off.
+	 */
+	const PAUSED_RULES = 'swph_htaccess_paused';
+
+	/**
 	 * Activate the plugin.
 	 *
 	 * @param bool $network_wide Whether activated network-wide on multisite.
@@ -46,7 +51,15 @@ final class Activator {
 	 */
 	private static function activate_site(): void {
 		update_option( self::VERSION_OPTION, SWPH_VERSION, false );
-		add_option( 'swph_activation_redirect', 1, '', false );
+		if ( ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			add_option( 'swph_activation_redirect', 1, '', false );
+		}
+		// Put back the .htaccess rules that were on before the plugin was switched off.
+		$paused = get_option( self::PAUSED_RULES );
+		delete_option( self::PAUSED_RULES );
+		if ( is_array( $paused ) && array() !== $paused && Hardening\Htaccess::available() ) {
+			Hardening\Htaccess::apply( array_map( 'strval', $paused ) );
+		}
 	}
 
 	/**
@@ -55,6 +68,14 @@ final class Activator {
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( 'swph_hourly' );
 		wp_clear_scheduled_hook( 'swph_daily' );
+		// Switching the plugin off is the usual first step when something breaks, so
+		// our .htaccess rules go too, and come back on reactivation.
+		if ( Hardening\Htaccess::available() ) {
+			$rules = Hardening\Htaccess::active();
+			if ( array() !== $rules && true === Hardening\Htaccess::apply( array() ) ) {
+				update_option( self::PAUSED_RULES, $rules, false );
+			}
+		}
 		// The must-use approval gate needs this plugin's admin pages to approve
 		// anyone, so it goes when the owner switches the plugin off, and comes back
 		// on reactivation. Anyone else switching it off (for example with a bulk

@@ -113,6 +113,16 @@ class TwoFactorTest extends TestCase {
 		$this->assertFalse( EmailCode::verify( 1, $m[0] ) );
 	}
 
+	public function test_email_code_is_pending_only_while_usable() {
+		$this->assertFalse( EmailCode::pending( 7 ) );
+		$this->meta[7][ EmailCode::META ] = array( 'hash' => 'h', 'sent' => time(), 'tries' => 0 );
+		$this->assertTrue( EmailCode::pending( 7 ) );
+		$this->meta[7][ EmailCode::META ]['tries'] = EmailCode::TRIES;
+		$this->assertFalse( EmailCode::pending( 7 ), 'used up' );
+		$this->meta[7][ EmailCode::META ] = array( 'hash' => 'h', 'sent' => time() - EmailCode::TTL - 1, 'tries' => 0 );
+		$this->assertFalse( EmailCode::pending( 7 ), 'expired' );
+	}
+
 	public function test_email_code_has_a_cooldown_and_expires() {
 		$this->assertTrue( EmailCode::send( $this->user() ) );
 		$this->assertFalse( EmailCode::send( $this->user() ) );

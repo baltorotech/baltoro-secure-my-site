@@ -524,10 +524,6 @@ final class Gate implements Module {
 			echo '<p>' . esc_html( sprintf( __( 'Only the site owner, %s, can approve accounts.', 'baltoro-secure-my-site' ), $owner_user ? $owner_user->display_name : __( '(unknown)', 'baltoro-secure-my-site' ) ) ) . '</p></div>';
 			return;
 		}
-		if ( ! \SWPH_Gate_Enforcer::strong() ) {
-			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The signing key could not be written to wp-config.php, so it is kept in the database. Approvals still work, but someone with database access could get round them.', 'baltoro-secure-my-site' ) . '</p></div>';
-		}
-
 		$pending  = $this->pending();
 		$approved = array_diff_key( $this->elevated(), $pending );
 		unset( $approved[ $me->ID ] );
@@ -544,7 +540,7 @@ final class Gate implements Module {
 		$roles = $this->role_changes();
 		if ( $roles ) {
 			echo '<h2>' . esc_html__( 'Role changes waiting', 'baltoro-secure-my-site' ) . '</h2>';
-			echo '<p>' . esc_html__( 'These roles gained capabilities since you last approved them, often because a plugin was installed or updated. Members keep their old powers but can\'t use the new ones until you approve.', 'baltoro-secure-my-site' ) . '</p>';
+			echo '<p>' . esc_html__( 'These roles are new or gained capabilities since you last approved them, often because a plugin was installed or updated. Members can\'t use those capabilities until you approve the role here, even if you approve their account.', 'baltoro-secure-my-site' ) . '</p>';
 			echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'New capabilities', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'Decision', 'baltoro-secure-my-site' ) . '</th></tr></thead><tbody>';
 			foreach ( $roles as $role => $change ) {
 				echo '<tr><td>' . esc_html( $role ) . '</td><td><code>' . esc_html( implode( ', ', $change['added'] ) ) . '</code></td><td>';
@@ -570,6 +566,17 @@ final class Gate implements Module {
 	 */
 	private function render_setup( \WP_User $me ): void {
 		echo '<p>' . esc_html__( 'Once approvals are on, any new account or role change with more than subscriber powers gets nothing until you approve it here with your authenticator app. That stops a break-in from quietly creating a new admin.', 'baltoro-secure-my-site' ) . '</p>';
+		if ( ! self::can_claim() ) {
+			printf(
+				'<p>%s</p>',
+				sprintf(
+					/* translators: %s: the line to add to wp-config.php. */
+					esc_html__( 'There is no valid site owner right now. If you are the owner and your password or email was changed, just log in again with your authenticator app. Otherwise, to choose the owner again, add %s to wp-config.php, come back to this page, then remove the line.', 'baltoro-secure-my-site' ),
+					'<code>define( \'SWPH_RECOVERY_MODE\', true );</code>'
+				)
+			);
+			return;
+		}
 		if ( null === Account::totp_secret( $me->ID ) ) {
 			printf(
 				'<p><strong>%s</strong> <a href="%s">%s</a></p>',
@@ -582,7 +589,7 @@ final class Gate implements Module {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
 		$msg = isset( $_GET['swph_msg'] ) ? sanitize_key( wp_unslash( $_GET['swph_msg'] ) ) : '';
 		if ( 'nokey' === $msg && ! \SWPH_Gate_Enforcer::strong() ) {
-			echo '<p><code>' . esc_html( (string) ConfigWriter::define_line( 'SWPH_GATE_KEY', wp_generate_password( 64, false ) ) ) . '</code></p>';
+			echo '<p><code>' . esc_html( (string) ConfigWriter::define_line( 'SWPH_GATE_KEY', wp_generate_password( 64, false ) ) ) . '<br />' . esc_html( "define( 'SWPH_RECOVERY_MODE', true );" ) . '</code></p>';
 		}
 		$others = $this->elevated();
 		unset( $others[ $me->ID ] );
@@ -644,17 +651,31 @@ final class Gate implements Module {
 	 */
 	private function render_message( string $msg ): void {
 		$messages = array(
-			'armed'   => array( 'success', __( 'Approvals are on. You are the site owner.', 'baltoro-secure-my-site' ) ),
-			'nokey'   => array( 'error', __( 'Approvals were not turned on, because wp-config.php could not be changed. Add the line shown below to wp-config.php by hand, above the line that says "That\'s all, stop editing", then try again.', 'baltoro-secure-my-site' ) ),
-			'nomu'    => array( 'error', __( 'Approvals were not turned on, because the wp-content/mu-plugins folder is not writable. Make it writable for WordPress, then try again.', 'baltoro-secure-my-site' ) ),
-			'done'    => array( 'success', __( 'Your decisions were applied.', 'baltoro-secure-my-site' ) ),
-			'badcode' => array( 'error', __( 'That code was not right, so nothing changed.', 'baltoro-secure-my-site' ) ),
-			'stale'   => array( 'error', __( 'For safety, please log out and in again before approving accounts.', 'baltoro-secure-my-site' ) ),
-			'nototp'  => array( 'error', __( 'Set up an authenticator app first.', 'baltoro-secure-my-site' ) ),
+			'armed'    => array( 'success', __( 'Approvals are on. You are the site owner.', 'baltoro-secure-my-site' ) ),
+			'nokey'    => array( 'error', __( 'Approvals were not turned on, because wp-config.php could not be changed. Add the two lines shown below to wp-config.php by hand, above the line that says "That\'s all, stop editing". Then come back to this page, turn on approvals, and remove the SWPH_RECOVERY_MODE line.', 'baltoro-secure-my-site' ) ),
+			'recovery' => array( 'error', __( 'Approvals are already on, so a new site owner can only be chosen in recovery mode.', 'baltoro-secure-my-site' ) ),
+			'nomu'     => array( 'error', __( 'Approvals were not turned on, because the wp-content/mu-plugins folder is not writable. Make it writable for WordPress, then try again.', 'baltoro-secure-my-site' ) ),
+			'done'     => array( 'success', __( 'Your decisions were applied.', 'baltoro-secure-my-site' ) ),
+			'badcode'  => array( 'error', __( 'That code was not right, so nothing changed.', 'baltoro-secure-my-site' ) ),
+			'stale'    => array( 'error', __( 'For safety, please log out and in again before approving accounts.', 'baltoro-secure-my-site' ) ),
+			'nototp'   => array( 'error', __( 'Set up an authenticator app first.', 'baltoro-secure-my-site' ) ),
 		);
 		if ( isset( $messages[ $msg ] ) ) {
 			printf( '<div class="notice notice-%s inline"><p>%s</p></div>', esc_attr( $messages[ $msg ][0] ), esc_html( $messages[ $msg ][1] ) );
 		}
+	}
+
+	/**
+	 * Whether an owner may be named from this page now. Only on a site that never
+	 * had one, or in recovery mode. Once approvals are on, an owner whose signature
+	 * stopped matching can't be replaced by another approved admin: that takes
+	 * access to wp-config.php.
+	 */
+	public static function can_claim(): bool {
+		if ( Plugin::in_recovery_mode() ) {
+			return true;
+		}
+		return ! \SWPH_Gate_Enforcer::armed() && 0 === \SWPH_Gate_Enforcer::owner_id();
 	}
 
 	/**
@@ -667,6 +688,9 @@ final class Gate implements Module {
 		$me = wp_get_current_user();
 		if ( 0 !== \SWPH_Gate_Enforcer::owner() ) {
 			$this->back( 'done' );
+		}
+		if ( ! self::can_claim() ) {
+			$this->back( 'recovery' );
 		}
 		if ( null === Account::totp_secret( $me->ID ) ) {
 			$this->back( 'nototp' );
@@ -699,9 +723,20 @@ final class Gate implements Module {
 			'users'        => array(),
 			'roles'        => array(),
 		);
+		// On first setup every role is approved as it is now. When an owner is named
+		// again in recovery mode, only role approvals that still hold are kept; any
+		// other role waits under "Role changes waiting" for the new owner.
+		$first = 0 === \SWPH_Gate_Enforcer::owner_id();
+		$old   = (array) ( \SWPH_Gate_Enforcer::state()['roles'] ?? array() );
 		foreach ( array_keys( wp_roles()->roles ) as $role ) {
-			if ( ! \SWPH_Gate_Enforcer::basic_role( (string) $role ) ) {
-				$state['roles'][ (string) $role ] = $this->role_record( (string) $role );
+			$role = (string) $role;
+			if ( \SWPH_Gate_Enforcer::basic_role( $role ) ) {
+				continue;
+			}
+			if ( $first ) {
+				$state['roles'][ $role ] = $this->role_record( $role );
+			} elseif ( null !== \SWPH_Gate_Enforcer::approved_role_caps( $role ) ) {
+				$state['roles'][ $role ] = $old[ $role ];
 			}
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in check_request().
@@ -753,12 +788,9 @@ final class Gate implements Module {
 				if ( ! $this->shown( $user ) ) {
 					continue;
 				}
+				// Approves the account only. A role the owner hasn't approved yet stays
+				// under "Role changes waiting" until its own box is ticked.
 				$users[ $key ] = $this->record( $user, $me );
-				foreach ( \SWPH_Gate_Enforcer::powers( $user )['roles'] as $role ) {
-					if ( null === \SWPH_Gate_Enforcer::approved_role_caps( $role ) ) {
-						$state['roles'][ $role ] = $this->role_record( $role );
-					}
-				}
 			} elseif ( 'revoke' === $decision ) {
 				unset( $users[ $key ] );
 			} elseif ( 'deny' === $decision ) {

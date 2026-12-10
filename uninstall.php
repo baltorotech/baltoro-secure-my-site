@@ -17,7 +17,9 @@ function swph_uninstall_site() {
 	foreach ( $names as $name ) {
 		delete_option( $name );
 	}
-	// Site transients live in the options table on single sites.
+	// Transients, such as the per-user flash messages, and site transients, which
+	// live in the options table on single sites.
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_swph_' ) . '%', $wpdb->esc_like( '_transient_timeout_swph_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_site_transient_swph_' ) . '%', $wpdb->esc_like( '_site_transient_timeout_swph_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 }
 
@@ -50,3 +52,7 @@ if ( defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/swph-gate.
 require_once __DIR__ . '/src/Autoloader.php';
 \SWPH\Autoloader::register();
 \SWPH\ConfigWriter::delete_block( \SWPH\ConfigWriter::WP_CONFIG, 'gate-key' );
+\SWPH\ConfigWriter::delete_block( \SWPH\ConfigWriter::WP_CONFIG, 'debug-display' );
+if ( \SWPH\ConfigWriter::supports_htaccess() ) {
+	\SWPH\ConfigWriter::delete_block( \SWPH\ConfigWriter::HTACCESS, 'hardening' );
+}
