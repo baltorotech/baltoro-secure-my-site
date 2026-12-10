@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Baltoro Secure My Site – Security Hardening, 2FA & Login Protection
  * Description:       Hardens your site against common attacks, and makes every new admin or role upgrade wait for your 2FA-confirmed approval.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            BaltoroTech
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SWPH_VERSION', '1.0.0' );
+define( 'SWPH_VERSION', '1.1.0' );
 define( 'SWPH_FILE', __FILE__ );
 define( 'SWPH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SWPH_URL', plugin_dir_url( __FILE__ ) );

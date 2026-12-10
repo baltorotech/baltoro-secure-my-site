@@ -225,10 +225,9 @@ final class Manager implements Module {
 		}
 		$error   = '';
 		$message = '';
+		// A plain link only picks which form to show. Codes are emailed only from the
+		// form's POST, which carries the login token.
 		$is_post = 'POST' === strtoupper( isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '' );
-		if ( 'email' === $method && ! $is_post && isset( $_GET['method'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which form to show; sending is rate limited.
-			EmailCode::send( $user );
-		}
 
 		if ( $is_post ) {
 			$result = $this->handle_post( $user, $state, $method );
@@ -493,8 +492,11 @@ final class Manager implements Module {
 		}
 		$labels = array(
 			'totp'   => __( 'Enter the 6-digit code from your authenticator app.', 'baltoro-secure-my-site' ),
-			/* translators: %s: email address with most of it hidden. */
-			'email'  => sprintf( __( 'We emailed a 6-digit code to %s. Enter it below.', 'baltoro-secure-my-site' ), $this->mask_email( $user->user_email ) ),
+			'email'  => EmailCode::pending( $user->ID )
+				/* translators: %s: email address with most of it hidden. */
+				? sprintf( __( 'We emailed a 6-digit code to %s. Enter it below.', 'baltoro-secure-my-site' ), $this->mask_email( $user->user_email ) )
+				/* translators: %s: email address with most of it hidden. */
+				: sprintf( __( 'Press "Send a code" to get a 6-digit code at %s, then enter it below.', 'baltoro-secure-my-site' ), $this->mask_email( $user->user_email ) ),
 			'backup' => __( 'Enter one of your backup codes. Each code works once.', 'baltoro-secure-my-site' ),
 		);
 		$switch = array(
@@ -517,7 +519,7 @@ final class Manager implements Module {
 			<p class="submit">
 				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php esc_attr_e( 'Log in', 'baltoro-secure-my-site' ); ?>" />
 				<?php if ( 'email' === $method ) : ?>
-					<input type="submit" name="swph_resend" class="button button-large" value="<?php esc_attr_e( 'Send a new code', 'baltoro-secure-my-site' ); ?>" formnovalidate />
+					<input type="submit" name="swph_resend" class="button button-large" value="<?php echo EmailCode::pending( $user->ID ) ? esc_attr__( 'Send a new code', 'baltoro-secure-my-site' ) : esc_attr__( 'Send a code', 'baltoro-secure-my-site' ); ?>" formnovalidate />
 				<?php endif; ?>
 			</p>
 		</form>

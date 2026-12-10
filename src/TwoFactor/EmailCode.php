@@ -51,6 +51,16 @@ final class EmailCode {
 	}
 
 	/**
+	 * Whether a code was sent and can still be used.
+	 *
+	 * @param int $user_id User ID.
+	 */
+	public static function pending( int $user_id ): bool {
+		$state = get_user_meta( $user_id, self::META, true );
+		return is_array( $state ) && ! empty( $state['hash'] ) && time() - (int) ( $state['sent'] ?? 0 ) <= self::TTL && (int) ( $state['tries'] ?? 0 ) < self::TRIES;
+	}
+
+	/**
 	 * Check a code. A code works once; after 5 wrong tries it stops working.
 	 *
 	 * @param int    $user_id User ID.

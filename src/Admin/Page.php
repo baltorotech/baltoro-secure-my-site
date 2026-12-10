@@ -1,6 +1,6 @@
 <?php
 /**
- * Top-level admin page with a reset-to-defaults action.
+ * The Security menu: dashboard, hardening switches and settings.
  *
  * @package SWPH
  */
@@ -14,23 +14,106 @@ use SWPH\Settings;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Registers the admin menu. The dashboard itself comes in a later issue.
+ * Registers the Security menu and its pages.
  */
 final class Page implements Module {
 
 	/**
-	 * Menu slug.
+	 * Menu slug of the dashboard.
 	 */
 	const SLUG = 'swph';
+
+	/**
+	 * Menu slug of the hardening switches.
+	 */
+	const HARDENING = 'swph-hardening';
+
+	/**
+	 * Menu slug of the settings page.
+	 */
+	const SETTINGS = 'swph-settings';
+
+	/**
+	 * Dashboard.
+	 *
+	 * @var Dashboard
+	 */
+	private $dashboard;
+
+	/**
+	 * Hardening page.
+	 *
+	 * @var HardeningPage
+	 */
+	private $hardening;
 
 	/**
 	 * Register hooks.
 	 */
 	public function register(): void {
+		$this->dashboard = new Dashboard();
+		$this->hardening = new HardeningPage();
+		$this->dashboard->register();
+		$this->hardening->register();
 		add_action( Settings::is_network() ? 'network_admin_menu' : 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_post_swph_reset', array( $this, 'handle_reset' ) );
 		add_action( 'admin_post_swph_network', array( $this, 'handle_network' ) );
 		add_action( 'admin_notices', array( $this, 'proxy_notice' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'styles' ) );
+	}
+
+	/**
+	 * Address of one of our pages.
+	 *
+	 * @param string $slug Menu slug.
+	 */
+	public static function url( string $slug ): string {
+		return ( Settings::is_network() ? network_admin_url( 'admin.php' ) : admin_url( 'admin.php' ) ) . '?page=' . rawurlencode( $slug );
+	}
+
+	/**
+	 * Stop a form handler unless the user may manage the plugin.
+	 */
+	public static function guard(): void {
+		if ( ! current_user_can( self::capability() ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'baltoro-secure-my-site' ), 403 );
+		}
+	}
+
+	/**
+	 * Keep a message for the next page this user sees.
+	 *
+	 * @param array<string,string> $message Type ('success' or 'error') to text.
+	 */
+	public static function flash( array $message ): void {
+		set_transient( 'swph_flash_' . get_current_user_id(), $message, 5 * MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * Show and forget the kept message.
+	 */
+	public static function render_flash(): void {
+		$key     = 'swph_flash_' . get_current_user_id();
+		$message = get_transient( $key );
+		if ( ! is_array( $message ) ) {
+			return;
+		}
+		delete_transient( $key );
+		foreach ( $message as $type => $text ) {
+			printf( '<div class="notice notice-%1$s"><p>%2$s</p></div>', 'error' === $type ? 'error' : 'success', esc_html( (string) $text ) );
+		}
+	}
+
+	/**
+	 * Styles for our pages only.
+	 *
+	 * @param string $hook Admin page hook.
+	 */
+	public function styles( $hook ): void {
+		if ( false === strpos( (string) $hook, self::SLUG ) ) {
+			return;
+		}
+		wp_enqueue_style( 'swph-admin', plugins_url( 'assets/css/admin.css', SWPH_FILE ), array(), SWPH_VERSION );
 	}
 
 	/**
@@ -78,16 +161,29 @@ final class Page implements Module {
 			'dashicons-shield',
 			80
 		);
+		add_submenu_page( self::SLUG, __( 'Security dashboard', 'baltoro-secure-my-site' ), __( 'Dashboard', 'baltoro-secure-my-site' ), self::capability(), self::SLUG, array( $this, 'render' ) );
+		add_submenu_page( self::SLUG, __( 'Hardening', 'baltoro-secure-my-site' ), __( 'Hardening', 'baltoro-secure-my-site' ), self::capability(), self::HARDENING, array( $this->hardening, 'render' ) );
+		add_submenu_page( self::SLUG, __( 'Security settings', 'baltoro-secure-my-site' ), __( 'Settings', 'baltoro-secure-my-site' ), self::capability(), self::SETTINGS, array( $this, 'render_settings' ), 30 );
 	}
 
 	/**
-	 * Render the page.
+	 * Render the dashboard.
 	 */
 	public function render(): void {
 		if ( ! current_user_can( self::capability() ) ) {
 			return;
 		}
-		echo '<div class="wrap"><h1>' . esc_html__( 'Security', 'baltoro-secure-my-site' ) . '</h1>';
+		$this->dashboard->render();
+	}
+
+	/**
+	 * Render the settings page.
+	 */
+	public function render_settings(): void {
+		if ( ! current_user_can( self::capability() ) ) {
+			return;
+		}
+		echo '<div class="wrap"><h1>' . esc_html__( 'Security settings', 'baltoro-secure-my-site' ) . '</h1>';
 		if ( isset( $_GET['swph_reset'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
 			echo '<div class="notice notice-success"><p>' . esc_html__( 'All settings were reset to their defaults.', 'baltoro-secure-my-site' ) . '</p></div>';
 		}
@@ -142,7 +238,7 @@ final class Page implements Module {
 		printf(
 			'<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
 			esc_html__( 'Your site seems to be behind a proxy or CDN such as Cloudflare. Tell the security plugin about it, or visitors may share one address and get locked out together.', 'baltoro-secure-my-site' ),
-			esc_url( admin_url( 'admin.php?page=' . self::SLUG . '#swph-network' ) ),
+			esc_url( self::url( self::SETTINGS ) . '#swph-network' ),
 			esc_html__( 'Set up now', 'baltoro-secure-my-site' )
 		);
 	}
@@ -211,7 +307,7 @@ final class Page implements Module {
 			Settings::set( 'trusted_proxies', array() );
 		}
 		Settings::set( 'login_allowlist', self::ranges( isset( $_POST['swph_allow'] ) ? sanitize_textarea_field( wp_unslash( $_POST['swph_allow'] ) ) : '' ) );
-		wp_safe_redirect( add_query_arg( 'swph_saved', '1', admin_url( 'admin.php?page=' . self::SLUG ) ) );
+		wp_safe_redirect( add_query_arg( 'swph_saved', '1', self::url( self::SETTINGS ) ) );
 		exit;
 	}
 
@@ -241,7 +337,7 @@ final class Page implements Module {
 		}
 		check_admin_referer( 'swph_reset' );
 		Settings::reset();
-		wp_safe_redirect( add_query_arg( 'swph_reset', '1', admin_url( 'admin.php?page=' . self::SLUG ) ) );
+		wp_safe_redirect( add_query_arg( 'swph_reset', '1', self::url( self::SETTINGS ) ) );
 		exit;
 	}
 }

@@ -2,7 +2,7 @@
 
 This plugin is open source, so anyone can read exactly what it does. This page
 lists the same thing in plain words, so site owners know too. It covers
-version 1.0.0, and grows as new protections ship.
+version 1.1.0, and grows as new protections ship.
 
 ## Login protection
 
@@ -47,9 +47,56 @@ version 1.0.0, and grows as new protections ship.
 ## Safety nets
 
 32. **Every change can be undone.** Turning a protection off puts things back as they were.
-33. **Careful with wp-config.php.** The plugin backs the file up, checks every change, and leaves the site working if a write fails.
-34. **Recovery switch.** If you're locked out, add `define( 'SWPH_RECOVERY_MODE', true );` to wp-config.php to pause lockouts and two-factor, then remove it once you're back in.
-35. **No account, no cloud, no tracking.** Everything runs on your own site.
+33. **Careful with your files.** Every change to wp-config.php or .htaccess sits in a clearly marked block. The plugin checks your site still loads afterwards, and undoes the change if it doesn't.
+34. **Recovery switch.** If you're locked out, add `define( 'SWPH_RECOVERY_MODE', true );` to wp-config.php to pause lockouts, two-factor, approvals, the hardening switches and the custom login address, then remove it once you're back in.
+35. **No account, no cloud, no tracking.** Everything runs on your own site. The only outside request is the optional core file check, which asks WordPress.org for the official checksums when you press the button or turn on the daily check.
+
+## Security score and setup
+
+36. **A security score out of 100.** The Security dashboard checks your site and explains each result in plain words.
+37. **One-click fixes.** A Fix button next to anything the plugin can fix, and clear steps for anything it can't.
+38. **One-step setup.** After activation, a setup screen ticks the safe settings for you. Nothing changes on its own after an update; you choose what to turn on.
+
+## Closing common holes
+
+39. **XML-RPC limited or off.** Limit it (no multicall, method lists or pingbacks, so Jetpack and the WordPress app keep working) or turn it off completely.
+40. **The REST API hides your user list.** Visitors can't list usernames through the REST API. You can also close the whole REST API to visitors.
+41. **Author scans blocked.** `?author=` scans, author sitemaps and author names in embeds no longer reveal usernames.
+42. **Pingbacks and trackbacks off.** Stops them being used for spam and attacks on other sites.
+43. **File editor off.** Nobody can edit theme or plugin code from the dashboard.
+44. **PHP errors hidden from visitors.** Error messages can't reveal file paths or code.
+45. **HTTPS for logins and the admin area.** On sites with HTTPS, passwords and admin pages always go over an encrypted connection.
+46. **Sign-up settings locked.** A plugin bug can't open registration or make new accounts administrators.
+47. **Application passwords by role.** Allow them only for the roles you choose, or turn them off.
+48. **Optional custom login address.** Off by default, and labelled as obscurity, so it adds no points to your score. Forgot it? A wp-config.php switch turns it off.
+
+## Security headers
+
+Each header has its own switch.
+
+49. **nosniff.** Browsers won't guess file types, so an uploaded file can't run as a script.
+50. **Referrer-Policy.** Other sites don't see the full address of the page a visitor came from.
+51. **Clickjacking protection.** Other sites can't show your pages in a hidden frame.
+52. **No X-Powered-By.** The server doesn't announce its PHP version.
+53. **HSTS on HTTPS sites.** Browsers always use HTTPS for your site, for one year.
+
+## Server rules (.htaccess)
+
+54. **No PHP in uploads.** PHP files in the uploads folder can't run.
+55. **wp-includes is closed.** Its PHP files can't be opened directly.
+56. **Sensitive files protected.** wp-config.php, .htaccess, readme.html, license.txt and install.php can't be read from the web.
+57. **No folder listings.** Visitors can't browse your folders.
+58. **Leftover files blocked.** Backups, logs, database dumps, .git and .env files can't be downloaded.
+59. **Checked and rolled back.** The rules go in one marked block, and the plugin checks your site still loads after each change, putting the old file back if it doesn't. Switching the plugin off takes the rules out; switching it back on restores them.
+60. **nginx too.** On nginx, the plugin shows rules you can give your host.
+
+## Signs of tampering
+
+61. **Hidden administrators found.** Admin accounts hidden from the Users screen, a common sign of a hacked site, are flagged.
+62. **Must-use plugins and drop-ins watched.** After you review them, any new or changed file is flagged.
+63. **Core files checked.** WordPress core files are compared with the official checksums from WordPress.org, when you press the button or daily if you turn that on.
+64. **File permissions checked.** wp-config.php and your folders are checked for permissions that are too open.
+65. **Unused code pointed out.** Inactive plugins and themes are listed, so you can remove what you don't use.
 
 ## Not covered yet
 

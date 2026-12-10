@@ -31,6 +31,12 @@ final class Plugin {
 		Login\Protection::class,
 		TwoFactor\Manager::class,
 		Gate\Gate::class,
+		Hardening\Exposure::class,
+		Hardening\Config::class,
+		Hardening\Headers::class,
+		Hardening\Accounts::class,
+		Hardening\LoginUrl::class,
+		Scan\CoreFiles::class,
 	);
 
 	/**
