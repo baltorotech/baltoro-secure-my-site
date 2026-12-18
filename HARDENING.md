@@ -25,7 +25,7 @@ version 1.1.0, and grows as new protections ship.
 14. **The secret stays on your site.** The setup QR code is drawn in your browser, not by an outside service.
 15. **Codes by email.** For people without an app. Each code expires after 10 minutes, allows 5 tries, and can be re-sent once a minute.
 16. **Backup codes.** 10 one-time codes for a lost phone, stored scrambled so they can't be read from the database.
-17. **Required for administrators.** On by default, with a 7-day grace period to set up. After that, admins without an app get an email code at every login. You can require it for other roles too.
+17. **Required for administrators.** On by default, with a 7-day grace period to set up. After that, admins without an app get an email code at every login. Other users can turn it on for themselves on their profile.
 18. **Wrong codes count as failed logins.** The lockout rules apply to code guessing as well.
 19. **The code step can't be skipped.** You're not logged in until the code is right, and the code page expires after 10 minutes and 5 tries.
 20. **No password-only side doors.** XML-RPC and the REST API refuse a password alone for accounts with two-factor. Application passwords keep working.
