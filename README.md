@@ -9,6 +9,8 @@
 [![PHP 7.4 to 8.5](https://img.shields.io/badge/PHP-7.4%E2%80%938.5-777bb4)](#requirements)
 [![WordPress 6.5+](https://img.shields.io/badge/WordPress-6.5%2B-21759b)](#requirements)
 
+**79 protections in one plugin, all free.** [See the full list](HARDENING.md).
+
 Worried your WordPress site could get hacked? Most break-ins start with a
 guessed password, a known flaw in a plugin or a weak setting, and end with a
 backdoor file or the attacker making themselves an administrator. This plugin
