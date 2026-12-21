@@ -8,6 +8,11 @@ require dirname( __DIR__ ) . '/vendor/autoload.php';
 if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', sys_get_temp_dir() . '/wordpress/' );
 }
+foreach ( array( 'MINUTE_IN_SECONDS' => 60, 'HOUR_IN_SECONDS' => 3600, 'DAY_IN_SECONDS' => 86400 ) as $swph_const => $swph_value ) {
+	if ( ! defined( $swph_const ) ) {
+		define( $swph_const, $swph_value );
+	}
+}
 if ( ! defined( 'SWPH_VERSION' ) ) {
 	define( 'SWPH_VERSION', '0.0.0-test' );
 	define( 'SWPH_FILE', dirname( __DIR__ ) . '/baltoro-secure-my-site.php' );
@@ -16,6 +21,19 @@ if ( ! defined( 'SWPH_VERSION' ) ) {
 
 require dirname( __DIR__ ) . '/src/Autoloader.php';
 \SWPH\Autoloader::register();
+if ( is_file( dirname( __DIR__ ) . '/pro/src/Autoloader.php' ) ) {
+	require dirname( __DIR__ ) . '/pro/src/Autoloader.php';
+	\SWPH\Pro\Autoloader::register();
+}
+
+if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
+	define( 'HOUR_IN_SECONDS', 3600 );
+	define( 'DAY_IN_SECONDS', 86400 );
+}
+if ( ! defined( 'MB_IN_BYTES' ) ) {
+	define( 'KB_IN_BYTES', 1024 );
+	define( 'MB_IN_BYTES', 1024 * 1024 );
+}
 
 if ( ! class_exists( 'WP_Error' ) ) {
 	// Minimal stand-in for unit tests.

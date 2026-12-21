@@ -7,12 +7,27 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
+require_once __DIR__ . '/src/Autoloader.php';
+\SWPH\Autoloader::register();
+
+// First, while the site's key still exists, tell BaltoroTech the plugin was
+// deleted (only if the site is connected). The request doesn't wait for a
+// reply, and nothing here may stop the deletes below.
+try {
+	if ( ! defined( 'SWPH_VERSION' ) ) {
+		define( 'SWPH_VERSION', (string) get_file_data( __DIR__ . '/baltoro-secure-my-site.php', array( 'Version' => 'Version' ) )['Version'] );
+	}
+	\SWPH\Connect\Connect::event( 'uninstalled' );
+} catch ( \Throwable $swph_error ) {
+	unset( $swph_error );
+}
+
 /**
  * Delete this plugin's options on the current site.
  */
 function swph_uninstall_site() {
 	global $wpdb;
-	// Options all use the swph_ prefix.
+	// Options all use the swph_ prefix, including the push key pair (swph_push_vapid).
 	$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'swph_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	foreach ( $names as $name ) {
 		delete_option( $name );
@@ -40,8 +55,11 @@ if ( is_multisite() ) {
 } else {
 	swph_uninstall_site();
 }
-foreach ( array( 'swph_device_salt', 'swph_2fa_totp', 'swph_2fa_totp_pending', 'swph_2fa_email_on', 'swph_2fa_backup', 'swph_2fa_email', 'swph_2fa_login', 'swph_2fa_email_ok' ) as $swph_meta_key ) {
+foreach ( array( 'swph_device_salt', 'swph_2fa_totp', 'swph_2fa_totp_pending', 'swph_2fa_email_on', 'swph_2fa_backup', 'swph_2fa_email', 'swph_2fa_login', 'swph_2fa_email_ok', 'swph_pro_note_dismissed', 'swph_push_subs' ) as $swph_meta_key ) {
 	delete_metadata( 'user', 0, $swph_meta_key, '', true );
+}
+foreach ( array( 'swph_connect_beat', 'swph_alerts_digest', 'swph_alerts_weekly' ) as $swph_hook ) {
+	wp_clear_scheduled_hook( $swph_hook );
 }
 
 // The must-use approval gate and its key. Leaving the key would switch approvals
@@ -49,10 +67,33 @@ foreach ( array( 'swph_device_salt', 'swph_2fa_totp', 'swph_2fa_totp_pending', '
 if ( defined( 'WPMU_PLUGIN_DIR' ) && file_exists( WPMU_PLUGIN_DIR . '/swph-gate.php' ) ) {
 	wp_delete_file( WPMU_PLUGIN_DIR . '/swph-gate.php' );
 }
-require_once __DIR__ . '/src/Autoloader.php';
-\SWPH\Autoloader::register();
 \SWPH\ConfigWriter::delete_block( \SWPH\ConfigWriter::WP_CONFIG, 'gate-key' );
 \SWPH\ConfigWriter::delete_block( \SWPH\ConfigWriter::WP_CONFIG, 'debug-display' );
 if ( \SWPH\ConfigWriter::supports_htaccess() ) {
 	\SWPH\ConfigWriter::delete_block( \SWPH\ConfigWriter::HTACCESS, 'hardening' );
+}
+
+// Extended protection: the data folder goes, which switches it off, then any
+// config block left by an earlier deactivation that couldn't remove it. The
+// small baltoro-firewall.php file stays, because a cached .user.ini can point
+// at it for a few minutes; without the plugin it does nothing.
+foreach ( array( 'config.php', 'queue.php', 'index.php', '.htaccess' ) as $swph_file ) {
+	if ( file_exists( WP_CONTENT_DIR . '/swph-firewall/' . $swph_file ) ) {
+		wp_delete_file( WP_CONTENT_DIR . '/swph-firewall/' . $swph_file );
+	}
+}
+if ( is_dir( WP_CONTENT_DIR . '/swph-firewall' ) ) {
+	@rmdir( WP_CONTENT_DIR . '/swph-firewall' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Only if empty.
+}
+$swph_extended = get_site_option( 'swph_extended', array() );
+$swph_known    = is_array( $swph_extended ) && isset( $swph_extended['files'] ) && is_array( $swph_extended['files'] ) ? $swph_extended['files'] : array();
+foreach ( array( \SWPH\ConfigWriter::USER_INI, \SWPH\ConfigWriter::HTACCESS ) as $swph_type ) {
+	$swph_path = isset( $swph_known[ $swph_type ] ) ? (string) $swph_known[ $swph_type ] : \SWPH\ConfigWriter::path( $swph_type );
+	if ( null !== $swph_path && ! is_file( $swph_path ) ) {
+		// Saved by a web request; WP-CLI can see the file under another path.
+		$swph_path = \SWPH\ConfigWriter::path( $swph_type );
+	}
+	if ( null !== $swph_path && is_readable( $swph_path ) && false !== strpos( (string) file_get_contents( $swph_path ), 'BEGIN SWPH firewall' ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		\SWPH\ConfigWriter::delete_block( $swph_type, 'firewall', $swph_path );
+	}
 }

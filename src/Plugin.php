@@ -27,7 +27,22 @@ final class Plugin {
 	 * @var string[]
 	 */
 	private static $modules = array(
+		Alerts\Events::class,
+		Alerts\Email::class,
 		Admin\Page::class,
+		Admin\Widget::class,
+		Admin\ProPromo::class,
+		Admin\WhatsNew::class,
+		Admin\HelpPage::class,
+		Admin\NotificationsPage::class,
+		Push\Push::class,
+		Admin\FirewallPage::class,
+		Firewall\Firewall::class,
+		Admin\MalwarePage::class,
+		Malware\Scan::class,
+		Firewall\Extended::class,
+		Rules\Updates::class,
+		Connect\Connect::class,
 		Login\Protection::class,
 		TwoFactor\Manager::class,
 		Gate\Gate::class,

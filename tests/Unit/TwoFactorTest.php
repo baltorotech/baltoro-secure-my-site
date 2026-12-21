@@ -223,6 +223,40 @@ class TwoFactorTest extends TestCase {
 		$this->assertTrue( $m->send_auth_cookies( true ) );
 	}
 
+	public function test_a_trusted_device_filter_can_skip_the_second_step() {
+		$this->enrol_totp();
+		$user = $this->user();
+		$seen = array();
+		$this->skip_filter( function ( $skip, $who ) use ( $user, &$seen ) {
+			$seen[] = $skip;
+			return false === $skip && $who === $user;
+		} );
+		$m = new Manager();
+		$this->assertSame( $user, $m->authenticate( $user ) );
+		$this->assertTrue( $m->send_auth_cookies( true ), 'skipped: cookies go out as normal' );
+		$this->assertSame( array( false ), $seen, 'asked once, default false' );
+	}
+
+	private function skip_filter( $callback ) {
+		Functions\when( 'apply_filters' )->alias( function ( $hook, $value, ...$args ) use ( $callback ) {
+			if ( 'swph_2fa_skip' === $hook ) {
+				return $callback( $value, ...$args );
+			}
+			return 'swph_setting_defaults' === $hook ? Manager::defaults( $value ) : $value;
+		} );
+	}
+
+	public function test_the_skip_filter_needs_a_real_true_and_never_opens_api_logins() {
+		$this->enrol_totp();
+		$this->skip_filter( function () { return 1; } );
+		$m = new Manager();
+		$m->authenticate( $this->user() );
+		$this->assertFalse( $m->send_auth_cookies( true ), 'a truthy non-true value does not skip' );
+
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		$this->assertSame( 'swph_2fa_required', ( new Manager() )->authenticate( $this->user() )->get_error_code() );
+	}
+
 	public function test_app_password_for_one_account_does_not_unlock_another() {
 		$this->enrol_totp();
 		Functions\when( 'wp_doing_ajax' )->justReturn( true );
@@ -234,6 +268,66 @@ class TwoFactorTest extends TestCase {
 		$m->note_app_password( $this->user() );
 		$m->authenticate( $this->user() );
 		$this->assertSame( 'swph_2fa_required', $m->authenticate( $this->user() )->get_error_code() );
+	}
+
+	public function test_a_login_page_password_precheck_is_not_refused_but_holds_back_cookies() {
+		$this->enrol_totp();
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'sanitize_key' )->returnArg();
+		if ( ! class_exists( 'WordfenceLS\\Controller_WordfenceLS', false ) ) {
+			eval( 'namespace WordfenceLS; class Controller_WordfenceLS {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Stands in for Wordfence being loaded.
+		}
+		$_POST['action'] = 'wordfence_ls_authenticate';
+		try {
+			$m    = new Manager();
+			$user = $this->user();
+			$this->assertSame( $user, $m->authenticate( $user ), 'Wordfence\'s login check gets the user, not our error' );
+			$this->assertFalse( $m->send_auth_cookies( true ), 'and no login cookie can go out in that request' );
+
+			// Any other AJAX action is still refused.
+			$_POST['action'] = 'some_ajax_login';
+			$this->assertSame( 'swph_2fa_required', ( new Manager() )->authenticate( $this->user() )->get_error_code() );
+		} finally {
+			unset( $_POST['action'] );
+		}
+	}
+
+	public function test_the_precheck_never_uses_the_skip_filter() {
+		$this->enrol_totp();
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'sanitize_key' )->returnArg();
+		if ( ! class_exists( 'WordfenceLS\\Controller_WordfenceLS', false ) ) {
+			eval( 'namespace WordfenceLS; class Controller_WordfenceLS {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Stands in for Wordfence being loaded.
+		}
+		$asked = 0;
+		$this->skip_filter( function () use ( &$asked ) { $asked++; return true; } );
+		$_POST['action'] = 'wordfence_ls_authenticate';
+		try {
+			$m = new Manager();
+			$m->authenticate( $this->user() );
+			$this->assertSame( 0, $asked, 'a trusted device is not checked (or its token used) before the real login' );
+			$this->assertFalse( $m->send_auth_cookies( true ) );
+		} finally {
+			unset( $_POST['action'] );
+		}
+	}
+
+	public function test_the_precheck_filter_needs_a_real_true() {
+		$this->enrol_totp();
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'apply_filters' )->alias( function ( $hook, $value ) {
+			if ( 'swph_2fa_login_precheck' === $hook ) {
+				return 1;
+			}
+			return 'swph_setting_defaults' === $hook ? Manager::defaults( $value ) : $value;
+		} );
+		$_POST['action'] = 'my_ajax_login';
+		try {
+			$this->assertSame( 'swph_2fa_required', ( new Manager() )->authenticate( $this->user() )->get_error_code(), 'truthy is not true' );
+		} finally {
+			unset( $_POST['action'] );
+		}
 	}
 
 	public function test_password_only_is_refused_where_there_is_no_login_page() {

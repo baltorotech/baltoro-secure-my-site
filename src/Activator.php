@@ -41,9 +41,10 @@ final class Activator {
 				self::activate_site();
 				restore_current_blog();
 			}
-			return;
+		} else {
+			self::activate_site();
 		}
-		self::activate_site();
+		Connect\Connect::activated();
 	}
 
 	/**
@@ -68,6 +69,13 @@ final class Activator {
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( 'swph_hourly' );
 		wp_clear_scheduled_hook( 'swph_daily' );
+		wp_clear_scheduled_hook( 'swph_rules_pull' );
+		wp_clear_scheduled_hook( 'swph_malware_scheduled' );
+		wp_clear_scheduled_hook( 'swph_malware_step' );
+		Connect\Connect::deactivated();
+		wp_clear_scheduled_hook( Alerts\Events::LOCKOUTS_HOOK );
+		wp_clear_scheduled_hook( Alerts\Email::DIGEST_HOOK );
+		wp_clear_scheduled_hook( Alerts\Email::WEEKLY_HOOK );
 		// Switching the plugin off is the usual first step when something breaks, so
 		// our .htaccess rules go too, and come back on reactivation.
 		if ( Hardening\Htaccess::available() ) {
@@ -75,6 +83,11 @@ final class Activator {
 			if ( array() !== $rules && true === Hardening\Htaccess::apply( array() ) ) {
 				update_option( self::PAUSED_RULES, $rules, false );
 			}
+		}
+		// Extended protection runs before WordPress, so it goes with the plugin.
+		// The data file goes first, which stops it at once.
+		if ( Firewall\Extended::enabled() ) {
+			Firewall\Extended::disable();
 		}
 		// The must-use approval gate needs this plugin's admin pages to approve
 		// anyone, so it goes when the owner switches the plugin off, and comes back

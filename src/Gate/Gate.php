@@ -7,6 +7,7 @@
 
 namespace SWPH\Gate;
 
+use SWPH\Admin\Help;
 use SWPH\Admin\Page;
 use SWPH\ConfigWriter;
 use SWPH\Module;
@@ -370,16 +371,25 @@ final class Gate implements Module {
 		}
 		\SWPH_Gate_Enforcer::flush();
 		$names = array();
+		$roles = array();
 		foreach ( array_unique( $this->changed ) as $user_id ) {
 			$user = get_userdata( $user_id );
 			if ( $user instanceof \WP_User && ! \SWPH_Gate_Enforcer::approved( $user ) ) {
 				$names[] = $user->user_login . ' (' . implode( ', ', (array) $user->roles ) . ')';
+				$roles   = array_merge( $roles, array_map( 'strval', (array) $user->roles ) );
 			}
 		}
 		$this->changed = array();
 		if ( ! $names ) {
 			return;
 		}
+
+		/**
+		 * Fires when accounts were given more powers and are held until the owner approves.
+		 *
+		 * @param string[] $roles Roles of the held accounts. No names, on purpose.
+		 */
+		do_action( 'swph_gate_held', array_values( array_unique( $roles ) ) );
 		$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		wp_mail(
 			$owner->user_email,
@@ -404,7 +414,7 @@ final class Gate implements Module {
 		}
 		if ( ! \SWPH_Gate_Enforcer::armed() ) {
 			// Only on our own pages: a setup hint, not something to push everywhere.
-			if ( Page::notice_screen() && current_user_can( Page::capability() ) && ! Plugin::in_recovery_mode() ) {
+			if ( Page::notice_screen() && ! $this->covered_screen() && current_user_can( Page::capability() ) && ! Plugin::in_recovery_mode() ) {
 				printf(
 					'<div class="notice notice-info"><p>%s <a href="%s">%s</a></p></div>',
 					esc_html__( 'New admin accounts and role upgrades are not checked yet.', 'baltoro-secure-my-site' ),
@@ -419,7 +429,7 @@ final class Gate implements Module {
 			return;
 		}
 		if ( 0 === \SWPH_Gate_Enforcer::owner() ) {
-			echo '<div class="notice notice-error"><p>' . esc_html__( 'Approvals are on but have no valid site owner, so admin powers are held. If the owner changed their password or email, they just need to log in again with their authenticator app. Otherwise, add define( \'SWPH_RECOVERY_MODE\', true ); to wp-config.php and set up approvals again under Security > Approvals.', 'baltoro-secure-my-site' ) . '</p></div>';
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'Approvals are on but have no valid site owner, so admin powers are held. If the owner changed their password or email, they just need to log in again with their authenticator app. Otherwise, add define( \'SWPH_RECOVERY_MODE\', true ); to wp-config.php and set up approvals again under Baltoro Security > Approvals.', 'baltoro-secure-my-site' ) . '</p></div>';
 			return;
 		}
 		if ( false === \SWPH_Gate_Enforcer::allowed( $user ) ) {
@@ -438,6 +448,24 @@ final class Gate implements Module {
 				);
 			}
 		}
+	}
+
+	/**
+	 * Screens that already ask for approvals in their own content: the dashboard,
+	 * the setup screen and the Approvals page.
+	 */
+	private function covered_screen(): bool {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen ) {
+			return false;
+		}
+		$id = (string) $screen->id;
+		foreach ( array( '_page_' . Page::SLUG, '_page_' . self::SLUG ) as $end ) {
+			if ( substr( $id, -strlen( $end ) ) === $end ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -498,11 +526,11 @@ final class Gate implements Module {
 			return;
 		}
 		if ( is_multisite() ) {
-			echo '<div class="wrap"><h1>' . esc_html__( 'Approvals', 'baltoro-secure-my-site' ) . '</h1><p>' . esc_html__( 'Approvals are not available on multisite networks yet.', 'baltoro-secure-my-site' ) . '</p></div>';
+			echo '<div class="wrap swph"><h1>' . esc_html__( 'Approvals', 'baltoro-secure-my-site' ) . '</h1><p>' . esc_html__( 'Approvals are not available on multisite networks yet.', 'baltoro-secure-my-site' ) . '</p></div>';
 			return;
 		}
 		$me = wp_get_current_user();
-		echo '<div class="wrap"><h1>' . esc_html__( 'Approvals', 'baltoro-secure-my-site' ) . '</h1>';
+		echo '<div class="wrap swph">' . Help::heading( 'h1', __( 'Approvals', 'baltoro-secure-my-site' ), 'new-admin-approval', '', 'approvals' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
 		$msg = isset( $_GET['swph_msg'] ) ? sanitize_key( wp_unslash( $_GET['swph_msg'] ) ) : '';
 		$this->render_message( $msg );
@@ -528,7 +556,7 @@ final class Gate implements Module {
 		$approved = array_diff_key( $this->elevated(), $pending );
 		unset( $approved[ $me->ID ] );
 
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-testid="swph-approvals-form">';
 		echo '<input type="hidden" name="action" value="swph_gate_decide" />';
 		wp_nonce_field( 'swph_gate_decide' );
 		echo '<h2>' . esc_html__( 'Waiting for approval', 'baltoro-secure-my-site' ) . '</h2>';
@@ -541,10 +569,14 @@ final class Gate implements Module {
 		if ( $roles ) {
 			echo '<h2>' . esc_html__( 'Role changes waiting', 'baltoro-secure-my-site' ) . '</h2>';
 			echo '<p>' . esc_html__( 'These roles are new or gained capabilities since you last approved them, often because a plugin was installed or updated. Members can\'t use those capabilities until you approve the role here, even if you approve their account.', 'baltoro-secure-my-site' ) . '</p>';
-			echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Role', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'New capabilities', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'Decision', 'baltoro-secure-my-site' ) . '</th></tr></thead><tbody>';
+			echo '<table class="widefat striped" data-testid="swph-role-changes"><thead><tr><th scope="col">' . esc_html__( 'Role', 'baltoro-secure-my-site' ) . '</th><th scope="col">' . esc_html__( 'New capabilities', 'baltoro-secure-my-site' ) . '</th><th scope="col">' . esc_html__( 'Decision', 'baltoro-secure-my-site' ) . '</th></tr></thead><tbody>';
+			$names = wp_roles()->get_names();
 			foreach ( $roles as $role => $change ) {
-				echo '<tr><td>' . esc_html( $role ) . '</td><td><code>' . esc_html( implode( ', ', $change['added'] ) ) . '</code></td><td>';
-				echo '<label><input type="checkbox" name="swph_role[' . esc_attr( $role ) . ']" value="' . esc_attr( md5( implode( ',', \SWPH_Gate_Enforcer::role_caps( $role ) ) ) ) . '" /> ' . esc_html__( 'Approve', 'baltoro-secure-my-site' ) . '</label></td></tr>';
+				$name = self::role_name( $role, $names );
+				echo '<tr><th scope="row">' . esc_html( $name ) . '</th><td><code>' . esc_html( implode( ', ', $change['added'] ) ) . '</code></td><td>';
+				/* translators: %s: role name. */
+				$about = sprintf( __( 'the %s role', 'baltoro-secure-my-site' ), $name );
+				echo '<label><input type="checkbox" name="swph_role[' . esc_attr( $role ) . ']" value="' . esc_attr( md5( implode( ',', \SWPH_Gate_Enforcer::role_caps( $role ) ) ) ) . '" /> ' . esc_html__( 'Approve', 'baltoro-secure-my-site' ) . '<span class="screen-reader-text"> ' . esc_html( $about ) . '</span></label></td></tr>';
 			}
 			echo '</tbody></table>';
 		}
@@ -554,8 +586,7 @@ final class Gate implements Module {
 		} else {
 			echo '<p>' . esc_html__( 'Only you.', 'baltoro-secure-my-site' ) . '</p>';
 		}
-		$this->render_code_field();
-		submit_button( __( 'Apply decisions', 'baltoro-secure-my-site' ) );
+		$this->render_code_field( __( 'Apply decisions', 'baltoro-secure-my-site' ) );
 		echo '</form></div>';
 	}
 
@@ -578,12 +609,15 @@ final class Gate implements Module {
 			return;
 		}
 		if ( null === Account::totp_secret( $me->ID ) ) {
+			echo '<ol class="swph-steps" data-testid="swph-approvals-steps">';
 			printf(
-				'<p><strong>%s</strong> <a href="%s">%s</a></p>',
-				esc_html__( 'First set up an authenticator app on your profile. You will be the site owner who approves accounts.', 'baltoro-secure-my-site' ),
+				'<li><p class="swph-steps__text">%s</p><a class="button button-primary" href="%s">%s</a></li>',
+				esc_html__( 'Set up an authenticator app on your profile. You will be the site owner who approves accounts, and each approval needs a code from the app.', 'baltoro-secure-my-site' ),
 				esc_url( self_admin_url( 'profile.php#swph-2fa' ) ),
-				esc_html__( 'Set up two-factor login', 'baltoro-secure-my-site' )
+				esc_html__( 'Set up the app', 'baltoro-secure-my-site' )
 			);
+			printf( '<li><p class="swph-steps__text">%s</p></li>', esc_html__( 'Come back to this page and turn on approvals with a code from the app.', 'baltoro-secure-my-site' ) );
+			echo '</ol>';
 			return;
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
@@ -593,15 +627,14 @@ final class Gate implements Module {
 		}
 		$others = $this->elevated();
 		unset( $others[ $me->ID ] );
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-testid="swph-approvals-arm-form">';
 		echo '<input type="hidden" name="action" value="swph_gate_arm" />';
 		wp_nonce_field( 'swph_gate_arm' );
 		if ( $others ) {
 			echo '<p>' . esc_html__( 'These accounts already have more than subscriber powers. Untick any you don\'t recognise; they will be held until you approve them.', 'baltoro-secure-my-site' ) . '</p>';
 			$this->render_table( $others, array( 'keep' ) );
 		}
-		$this->render_code_field();
-		submit_button( __( 'Turn on approvals', 'baltoro-secure-my-site' ) );
+		$this->render_code_field( __( 'Turn on approvals', 'baltoro-secure-my-site' ) );
 		echo '</form>';
 	}
 
@@ -612,20 +645,48 @@ final class Gate implements Module {
 	 * @param string[]   $choices Choices: keep (checkbox), approve, deny, revoke.
 	 */
 	private function render_table( array $users, array $choices ): void {
-		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Account', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'Email', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'Powers', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'Created', 'baltoro-secure-my-site' ) . '</th><th>' . esc_html__( 'Decision', 'baltoro-secure-my-site' ) . '</th></tr></thead><tbody>';
+		echo '<table class="widefat striped" data-testid="swph-accounts"><thead><tr><th scope="col">' . esc_html__( 'Account', 'baltoro-secure-my-site' ) . '</th><th scope="col">' . esc_html__( 'Email', 'baltoro-secure-my-site' ) . '</th><th scope="col">' . esc_html__( 'Powers', 'baltoro-secure-my-site' ) . '</th><th scope="col">' . esc_html__( 'Created', 'baltoro-secure-my-site' ) . '</th><th scope="col">' . esc_html__( 'Decision', 'baltoro-secure-my-site' ) . '</th></tr></thead><tbody>';
 		$labels = array(
 			'approve' => __( 'Approve', 'baltoro-secure-my-site' ),
 			'deny'    => __( 'Deny (make subscriber)', 'baltoro-secure-my-site' ),
 			'revoke'  => __( 'Remove approval', 'baltoro-secure-my-site' ),
 		);
+		$names  = wp_roles()->get_names();
 		foreach ( $users as $user ) {
-			echo '<tr><td>' . esc_html( $user->user_login ) . '</td><td>' . esc_html( $user->user_email ) . '</td>';
-			$fp = \SWPH_Gate_Enforcer::fingerprint( $user );
-			echo '<td><code>' . esc_html( $fp ) . '</code><input type="hidden" name="swph_fp[' . esc_attr( (string) $user->ID ) . ']" value="' . esc_attr( md5( $fp ) ) . '" /></td><td>' . esc_html( $user->user_registered ) . '</td><td>';
+			$fp     = \SWPH_Gate_Enforcer::fingerprint( $user );
+			$powers = \SWPH_Gate_Enforcer::powers( $user );
+			$roles  = array();
+			foreach ( $powers['roles'] as $role ) {
+				$roles[] = self::role_name( $role, $names );
+			}
+			if ( $powers['super'] ) {
+				$roles[] = __( 'Network admin', 'baltoro-secure-my-site' );
+			}
+			// The login leads: the account itself can set its display name to anything.
+			$who = (string) $user->user_login;
+
+			echo '<tr data-testid="swph-account" data-user="' . esc_attr( (string) $user->ID ) . '"><th scope="row">';
+			printf( '<a class="swph-account__name" href="%s">%s</a>', esc_url( get_edit_user_link( $user->ID ) ), esc_html( $who ) );
+			if ( '' !== (string) $user->display_name && $user->display_name !== $user->user_login ) {
+				echo '<span class="swph-account__login">' . esc_html( (string) $user->display_name ) . '</span>';
+			}
+			echo '</th>';
+			echo '<td>' . esc_html( $user->user_email ) . '</td>';
+			echo '<td class="swph-powers">' . esc_html( $roles ? implode( ', ', $roles ) : __( 'No role', 'baltoro-secure-my-site' ) );
+			if ( $powers['caps'] ) {
+				/* translators: %d: number of capabilities. */
+				$extra = sprintf( _n( 'plus %d extra capability', 'plus %d extra capabilities', count( $powers['caps'] ), 'baltoro-secure-my-site' ), count( $powers['caps'] ) );
+				echo '<details><summary>' . esc_html( $extra ) . '</summary><code>' . esc_html( implode( ', ', $powers['caps'] ) ) . '</code></details>';
+			}
+			echo '<input type="hidden" name="swph_fp[' . esc_attr( (string) $user->ID ) . ']" value="' . esc_attr( md5( $fp ) ) . '" /></td>';
+			$created = strtotime( (string) $user->user_registered . ' UTC' );
+			echo '<td>' . esc_html( $created ? wp_date( (string) get_option( 'date_format' ), $created ) : (string) $user->user_registered ) . '</td><td>';
 			if ( in_array( 'keep', $choices, true ) ) {
-				echo '<label><input type="checkbox" name="swph_keep[]" value="' . esc_attr( (string) $user->ID ) . '" checked /> ' . esc_html__( 'Approve', 'baltoro-secure-my-site' ) . '</label>';
+				echo '<label><input type="checkbox" name="swph_keep[]" value="' . esc_attr( (string) $user->ID ) . '" checked /> ' . esc_html__( 'Approve', 'baltoro-secure-my-site' ) . '<span class="screen-reader-text"> ' . esc_html( $who ) . '</span></label>';
 			} else {
-				echo '<select name="swph_decision[' . esc_attr( (string) $user->ID ) . ']"><option value="">' . esc_html__( 'No change', 'baltoro-secure-my-site' ) . '</option>';
+				/* translators: %s: account name. */
+				$about = sprintf( __( 'Decision for %s', 'baltoro-secure-my-site' ), $who );
+				echo '<select name="swph_decision[' . esc_attr( (string) $user->ID ) . ']" aria-label="' . esc_attr( $about ) . '"><option value="">' . esc_html__( 'No change', 'baltoro-secure-my-site' ) . '</option>';
 				foreach ( $choices as $choice ) {
 					echo '<option value="' . esc_attr( $choice ) . '">' . esc_html( $labels[ $choice ] ) . '</option>';
 				}
@@ -637,11 +698,31 @@ final class Gate implements Module {
 	}
 
 	/**
-	 * The authenticator code field.
+	 * A role's name for the approval tables, with its slug when they differ,
+	 * since role editors let an admin rename a powerful role to anything.
+	 *
+	 * @param string               $role  Role slug.
+	 * @param array<string,string> $names Role names from wp_roles().
 	 */
-	private function render_code_field(): void {
-		echo '<p><label for="swph_gate_code">' . esc_html__( 'Code from your authenticator app, or a backup code', 'baltoro-secure-my-site' ) . '</label><br />';
-		echo '<input type="text" id="swph_gate_code" name="swph_gate_code" class="regular-text" autocomplete="one-time-code" required /></p>';
+	private static function role_name( string $role, array $names ): string {
+		if ( ! isset( $names[ $role ] ) ) {
+			return $role;
+		}
+		$name = translate_user_role( $names[ $role ] );
+		return strtolower( $name ) === strtolower( $role ) ? $name : $name . ' (' . $role . ')';
+	}
+
+	/**
+	 * The authenticator code field and the form's button.
+	 *
+	 * @param string $button Button text.
+	 */
+	private function render_code_field( string $button ): void {
+		echo '<div class="swph-code-field"><p><label for="swph_gate_code"><strong>' . esc_html__( 'Confirm with your authenticator app', 'baltoro-secure-my-site' ) . '</strong></label><br />';
+		echo '<span class="description" id="swph_gate_code_help">' . esc_html__( 'Enter the 6-digit code from the app, or a backup code.', 'baltoro-secure-my-site' ) . '</span><br />';
+		echo '<input type="text" id="swph_gate_code" name="swph_gate_code" class="regular-text" autocomplete="one-time-code" aria-describedby="swph_gate_code_help" required data-testid="swph-gate-code" /></p>';
+		submit_button( $button, 'primary', 'submit', false, array( 'data-testid' => 'swph-gate-submit' ) );
+		echo '</div>';
 	}
 
 	/**

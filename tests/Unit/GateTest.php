@@ -340,4 +340,23 @@ class GateTest extends TestCase {
 		$this->assertFalse( \SWPH_Gate_Enforcer::armed() );
 		$this->assertFalse( Gate::can_claim(), 'a stored owner still needs recovery mode' );
 	}
+
+	public function test_held_accounts_fire_an_event_with_roles_only() {
+		$this->user( 1, array( 'administrator' => true ) );
+		$held        = $this->user( 2, array( 'administrator' => true ), 'mallory' );
+		$held->roles = array( 'administrator' );
+		$this->arm();
+		$fired = array();
+		Functions\when( 'do_action' )->alias( function ( $hook, ...$args ) use ( &$fired ) { $fired[] = array( $hook, $args ); } );
+		Functions\when( 'wp_mail' )->justReturn( true );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Site' );
+		Functions\when( 'wp_specialchars_decode' )->returnArg();
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'admin_url' )->justReturn( 'https://example.com/wp-admin/' );
+		Functions\when( 'is_plugin_active_for_network' )->justReturn( false );
+		$gate = new Gate();
+		$gate->note_change( 2 );
+		$gate->send_notice();
+		$this->assertSame( array( array( 'swph_gate_held', array( array( 'administrator' ) ) ) ), $fired );
+	}
 }

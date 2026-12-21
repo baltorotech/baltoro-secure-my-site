@@ -47,17 +47,20 @@ final class Files {
 		}
 		$mode   = fileperms( $path ) & 0777;
 		$status = self::config_status( $mode );
-		return Checks::make(
-			'config',
-			__( 'wp-config.php can\'t be read by other accounts', 'baltoro-secure-my-site' ),
-			$status,
-			3,
-			/* translators: %s: permissions such as 644. */
-			sprintf( __( 'Its permissions are %s.', 'baltoro-secure-my-site' ), decoct( $mode ) ),
-			null,
-			Checks::FAIL === $status
-				? __( 'Other accounts on the server can change it. Ask your host to set its permissions to 440 or 400, or 640 if your site stops loading.', 'baltoro-secure-my-site' )
-				: __( 'Ask your host to set its permissions to 440 or 400, or 640 if your site stops loading. Many hosts already keep accounts apart, so this is a lower risk.', 'baltoro-secure-my-site' )
+		return Checks::about(
+			'file-permissions-check',
+			Checks::make(
+				'config',
+				__( 'wp-config.php can\'t be read by other accounts', 'baltoro-secure-my-site' ),
+				$status,
+				3,
+				/* translators: %s: permissions such as 644. */
+				sprintf( __( 'Its permissions are %s.', 'baltoro-secure-my-site' ), decoct( $mode ) ),
+				null,
+				Checks::FAIL === $status
+					? __( 'Other accounts on the server can change it. Ask your host to set its permissions to 440 or 400, or 640 if your site stops loading.', 'baltoro-secure-my-site' )
+					: __( 'Ask your host to set its permissions to 440 or 400, or 640 if your site stops loading. Many hosts already keep accounts apart, so this is a lower risk.', 'baltoro-secure-my-site' )
+			)
 		);
 	}
 
@@ -93,15 +96,18 @@ final class Files {
 			$path    = wp_normalize_path( $path );
 			$names[] = 0 === strpos( $path, $root ) ? '/' . ltrim( substr( $path, strlen( $root ) ), '/' ) : $path;
 		}
-		return Checks::make(
-			'config',
-			__( 'No folders or files anyone on the server can change', 'baltoro-secure-my-site' ),
-			array() === $found ? Checks::PASS : Checks::FAIL,
-			3,
-			/* translators: %s: list of paths. */
-			array() === $found ? '' : sprintf( __( 'Writable by everyone: %s', 'baltoro-secure-my-site' ), implode( ', ', $names ) ),
-			null,
-			__( 'Ask your host to set folders to 755 and files to 644. Never use 777.', 'baltoro-secure-my-site' )
+		return Checks::about(
+			'file-permissions-check',
+			Checks::make(
+				'config',
+				__( 'No folders or files anyone on the server can change', 'baltoro-secure-my-site' ),
+				array() === $found ? Checks::PASS : Checks::FAIL,
+				3,
+				/* translators: %s: list of paths. */
+				array() === $found ? '' : sprintf( __( 'Writable by everyone: %s', 'baltoro-secure-my-site' ), implode( ', ', $names ) ),
+				null,
+				__( 'Ask your host to set folders to 755 and files to 644. Never use 777.', 'baltoro-secure-my-site' )
+			)
 		);
 	}
 
@@ -120,27 +126,33 @@ final class Files {
 		}
 		$inactive = array_diff( array_keys( get_plugins() ), $active );
 		$out      = array();
-		$out[]    = Checks::make(
-			'config',
-			__( 'No unused plugins', 'baltoro-secure-my-site' ),
-			array() === $inactive ? Checks::PASS : Checks::WARN,
-			2,
-			/* translators: %d: number of plugins. */
-			array() === $inactive ? '' : sprintf( _n( '%d plugin is installed but not active.', '%d plugins are installed but not active.', count( $inactive ), 'baltoro-secure-my-site' ), count( $inactive ) ),
-			null,
-			__( 'Delete plugins you don\'t use from the Plugins screen. Their files can still be attacked while they are switched off.', 'baltoro-secure-my-site' )
+		$out[]    = Checks::about(
+			'file-permissions-check',
+			Checks::make(
+				'config',
+				__( 'No unused plugins', 'baltoro-secure-my-site' ),
+				array() === $inactive ? Checks::PASS : Checks::WARN,
+				2,
+				/* translators: %d: number of plugins. */
+				array() === $inactive ? '' : sprintf( _n( '%d plugin is installed but not active.', '%d plugins are installed but not active.', count( $inactive ), 'baltoro-secure-my-site' ), count( $inactive ) ),
+				null,
+				__( 'Delete plugins you don\'t use from the Plugins screen. Their files can still be attacked while they are switched off.', 'baltoro-secure-my-site' )
+			)
 		);
 
 		$spare = self::spare_themes( array_keys( wp_get_themes() ), get_stylesheet(), get_template() );
-		$out[] = Checks::make(
-			'config',
-			__( 'No unused themes', 'baltoro-secure-my-site' ),
-			array() === $spare ? Checks::PASS : Checks::WARN,
-			1,
-			/* translators: %s: theme folder names. */
-			array() === $spare ? '' : sprintf( __( 'Not in use: %s', 'baltoro-secure-my-site' ), implode( ', ', $spare ) ),
-			null,
-			__( 'Delete themes you don\'t use under Appearance > Themes. Keep one default theme, such as the newest Twenty-something, to fall back on.', 'baltoro-secure-my-site' )
+		$out[] = Checks::about(
+			'file-permissions-check',
+			Checks::make(
+				'config',
+				__( 'No unused themes', 'baltoro-secure-my-site' ),
+				array() === $spare ? Checks::PASS : Checks::WARN,
+				1,
+				/* translators: %s: theme folder names. */
+				array() === $spare ? '' : sprintf( __( 'Not in use: %s', 'baltoro-secure-my-site' ), implode( ', ', $spare ) ),
+				null,
+				__( 'Delete themes you don\'t use under Appearance > Themes. Keep one default theme, such as the newest Twenty-something, to fall back on.', 'baltoro-secure-my-site' )
+			)
 		);
 		return $out;
 	}

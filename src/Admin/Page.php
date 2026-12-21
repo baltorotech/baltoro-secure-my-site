@@ -7,7 +7,9 @@
 
 namespace SWPH\Admin;
 
+use SWPH\Hardening\AutoUpdates;
 use SWPH\Module;
+use SWPH\Playground;
 use SWPH\Request;
 use SWPH\Settings;
 
@@ -34,6 +36,21 @@ final class Page implements Module {
 	const SETTINGS = 'swph-settings';
 
 	/**
+	 * Menu slug of the firewall page.
+	 */
+	const FIREWALL = 'swph-firewall';
+
+	/**
+	 * Menu slug of the malware scan page.
+	 */
+	const MALWARE = 'swph-malware';
+
+	/**
+	 * Menu slug of the hidden Connect page.
+	 */
+	const CONNECT = 'swph-connect';
+
+	/**
 	 * Dashboard.
 	 *
 	 * @var Dashboard
@@ -55,10 +72,13 @@ final class Page implements Module {
 		$this->hardening = new HardeningPage();
 		$this->dashboard->register();
 		$this->hardening->register();
+		Brand::register();
 		add_action( Settings::is_network() ? 'network_admin_menu' : 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_post_swph_reset', array( $this, 'handle_reset' ) );
 		add_action( 'admin_post_swph_network', array( $this, 'handle_network' ) );
+		add_action( 'admin_post_swph_auto_update', array( $this, 'handle_auto_update' ) );
 		add_action( 'admin_notices', array( $this, 'proxy_notice' ) );
+		add_action( 'admin_notices', array( $this, 'playground_notice' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'styles' ) );
 	}
 
@@ -110,7 +130,8 @@ final class Page implements Module {
 	 * @param string $hook Admin page hook.
 	 */
 	public function styles( $hook ): void {
-		if ( false === strpos( (string) $hook, self::SLUG ) ) {
+		// Our pages, plus the profile screens that carry the two-factor section.
+		if ( false === strpos( (string) $hook, self::SLUG ) && ! in_array( (string) $hook, array( 'profile.php', 'user-edit.php' ), true ) ) {
 			return;
 		}
 		wp_enqueue_style( 'swph-admin', plugins_url( 'assets/css/admin.css', SWPH_FILE ), array(), SWPH_VERSION );
@@ -153,17 +174,17 @@ final class Page implements Module {
 	 */
 	public function menu(): void {
 		add_menu_page(
-			__( 'Security', 'baltoro-secure-my-site' ),
-			__( 'Security', 'baltoro-secure-my-site' ),
+			Brand::NAME,
+			Brand::menu_label(),
 			self::capability(),
 			self::SLUG,
 			array( $this, 'render' ),
-			'dashicons-shield',
+			Brand::MENU_ICON,
 			80
 		);
-		add_submenu_page( self::SLUG, __( 'Security dashboard', 'baltoro-secure-my-site' ), __( 'Dashboard', 'baltoro-secure-my-site' ), self::capability(), self::SLUG, array( $this, 'render' ) );
+		add_submenu_page( self::SLUG, __( 'Dashboard', 'baltoro-secure-my-site' ), __( 'Dashboard', 'baltoro-secure-my-site' ), self::capability(), self::SLUG, array( $this, 'render' ) );
 		add_submenu_page( self::SLUG, __( 'Hardening', 'baltoro-secure-my-site' ), __( 'Hardening', 'baltoro-secure-my-site' ), self::capability(), self::HARDENING, array( $this->hardening, 'render' ) );
-		add_submenu_page( self::SLUG, __( 'Security settings', 'baltoro-secure-my-site' ), __( 'Settings', 'baltoro-secure-my-site' ), self::capability(), self::SETTINGS, array( $this, 'render_settings' ), 30 );
+		add_submenu_page( self::SLUG, __( 'Settings', 'baltoro-secure-my-site' ), __( 'Settings', 'baltoro-secure-my-site' ), self::capability(), self::SETTINGS, array( $this, 'render_settings' ), 30 );
 	}
 
 	/**
@@ -183,7 +204,8 @@ final class Page implements Module {
 		if ( ! current_user_can( self::capability() ) ) {
 			return;
 		}
-		echo '<div class="wrap"><h1>' . esc_html__( 'Security settings', 'baltoro-secure-my-site' ) . '</h1>';
+		echo '<div class="wrap swph"><h1>' . esc_html__( 'Settings', 'baltoro-secure-my-site' ) . '</h1>';
+		self::render_flash();
 		if ( isset( $_GET['swph_reset'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
 			echo '<div class="notice notice-success"><p>' . esc_html__( 'All settings were reset to their defaults.', 'baltoro-secure-my-site' ) . '</p></div>';
 		}
@@ -191,10 +213,15 @@ final class Page implements Module {
 			echo '<div class="notice notice-success"><p>' . esc_html__( 'Settings saved.', 'baltoro-secure-my-site' ) . '</p></div>';
 		}
 		$this->render_network();
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		$this->render_updates();
+		\SWPH\Connect\Screen::settings_section();
+		echo Help::heading( 'h2', __( 'Start over', 'baltoro-secure-my-site' ), 'undo-and-rollback', 'start-over', 'settings', 'swph-reset' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="swph-danger" data-testid="swph-reset-form">';
 		echo '<input type="hidden" name="action" value="swph_reset" />';
 		wp_nonce_field( 'swph_reset' );
-		submit_button( __( 'Reset all settings to defaults', 'baltoro-secure-my-site' ), 'secondary' );
+		echo '<p>' . esc_html__( 'Puts every security setting back to how it was when the plugin was installed: hardening switches, login limits, the custom login address and the addresses on this page. Rules already written to .htaccess or wp-config.php stay, and so do two-factor setups and approvals.', 'baltoro-secure-my-site' ) . '</p>';
+		echo '<p><label><input type="checkbox" name="swph_reset_confirm" value="1" required data-testid="swph-reset-confirm" /> ' . esc_html__( 'I understand my security settings will be reset', 'baltoro-secure-my-site' ) . '</label></p>';
+		submit_button( __( 'Reset all settings to defaults', 'baltoro-secure-my-site' ), 'secondary', 'submit', false );
 		echo '</form></div>';
 	}
 
@@ -244,6 +271,20 @@ final class Page implements Module {
 	}
 
 	/**
+	 * Explain the Live Preview demo, so its limits don't read as faults.
+	 */
+	public function playground_notice(): void {
+		if ( ! Playground::is() || ! self::notice_screen( array( 'dashboard', 'profile' ) ) ) {
+			return;
+		}
+		printf(
+			'<div class="notice notice-info"><p><strong>%s</strong> %s</p></div>',
+			esc_html__( 'You are trying the plugin in a demo site that runs in your browser.', 'baltoro-secure-my-site' ),
+			esc_html__( 'Nothing here touches a real site, and it resets when you close the tab. The demo can\'t send email or use .htaccess rules, and its files are not a real host\'s, so those checks are skipped. Try the one-step setup, the hardening switches and two-factor login with your authenticator app.', 'baltoro-secure-my-site' )
+		);
+	}
+
+	/**
 	 * Proxy and allow list settings.
 	 */
 	private function render_network(): void {
@@ -252,11 +293,11 @@ final class Page implements Module {
 		$mode    = '' === $header ? 'none' : ( 'HTTP_CF_CONNECTING_IP' === $header && array_values( $proxies ) === self::CLOUDFLARE ? 'cloudflare' : 'custom' );
 		$remote  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 
-		echo '<h2 id="swph-network">' . esc_html__( 'Visitor addresses', 'baltoro-secure-my-site' ) . '</h2>';
+		echo Help::heading( 'h2', __( 'Visitor addresses', 'baltoro-secure-my-site' ), 'cloudflare-real-visitor-ip', '', 'settings', 'swph-network' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="swph_network" />';
 		wp_nonce_field( 'swph_network' );
-		echo '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html__( 'Proxy or CDN', 'baltoro-secure-my-site' ) . '</th><td><fieldset>';
+		echo '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html__( 'Proxy or CDN', 'baltoro-secure-my-site' ) . '</th><td><fieldset><legend class="screen-reader-text">' . esc_html__( 'Proxy or CDN', 'baltoro-secure-my-site' ) . '</legend>';
 		$choices = array(
 			'none'       => __( 'None: visitors connect straight to this server', 'baltoro-secure-my-site' ),
 			'cloudflare' => __( 'Cloudflare', 'baltoro-secure-my-site' ),
@@ -279,11 +320,52 @@ final class Page implements Module {
 		echo '<textarea id="swph_proxies" name="swph_proxies" rows="4" class="large-text code">' . esc_textarea( 'custom' === $mode ? implode( "\n", $proxies ) : '' ) . '</textarea>';
 		echo '<p class="description">' . esc_html__( 'Only for "Another proxy". One address or range per line, such as 10.0.0.0/8.', 'baltoro-secure-my-site' ) . '</p></td></tr>';
 
-		echo '<tr><th scope="row"><label for="swph_allow">' . esc_html__( 'Never lock out', 'baltoro-secure-my-site' ) . '</label></th><td>';
+		echo '<tr><th scope="row"><label for="swph_allow">' . esc_html__( 'Never lock out', 'baltoro-secure-my-site' ) . '</label> ' . Help::icon( 'limit-login-attempts', __( 'Never lock out', 'baltoro-secure-my-site' ), 'never-lock-out', 'settings' ) . '</th><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		echo '<textarea id="swph_allow" name="swph_allow" rows="3" class="large-text code">' . esc_textarea( implode( "\n", (array) Settings::get( 'login_allowlist', array() ) ) ) . '</textarea>';
 		echo '<p class="description">' . esc_html__( 'Your own addresses or ranges, one per line. Failed logins from them are not limited.', 'baltoro-secure-my-site' ) . '</p></td></tr></table>';
-		submit_button( __( 'Save', 'baltoro-secure-my-site' ) );
+		submit_button( __( 'Save', 'baltoro-secure-my-site' ), 'primary', 'submit', true, array( 'data-testid' => 'swph-settings-save' ) );
 		echo '</form>';
+	}
+
+	/**
+	 * This plugin's automatic updates.
+	 */
+	private function render_updates(): void {
+		echo Help::heading( 'h2', __( 'Updates', 'baltoro-secure-my-site' ), 'plugin-auto-updates', '', 'settings', 'swph-updates' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
+		if ( ! AutoUpdates::allowed() ) {
+			echo '<p class="description">' . esc_html__( 'Automatic plugin updates are switched off on this site, by wp-config.php or a plugin. Update this plugin from the Plugins screen when a new version comes out.', 'baltoro-secure-my-site' ) . '</p>';
+			return;
+		}
+		if ( ! AutoUpdates::can_change() ) {
+			echo '<p class="description">' . esc_html__( 'On a multisite network, only a network administrator can change automatic updates.', 'baltoro-secure-my-site' ) . '</p>';
+			return;
+		}
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="swph_auto_update" />';
+		wp_nonce_field( 'swph_auto_update' );
+		echo '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html__( 'Automatic updates', 'baltoro-secure-my-site' ) . '</th><td>';
+		printf(
+			'<label><input type="checkbox" name="swph_auto_update" value="1" %1$s data-testid="swph-auto-update" /> %2$s</label>',
+			checked( AutoUpdates::on(), true, false ),
+			esc_html__( 'Keep Baltoro Secure My Site updated automatically', 'baltoro-secure-my-site' )
+		);
+		echo '<p class="description">' . esc_html__( 'WordPress installs new versions of this plugin soon after they come out, and emails you when it does. Security fixes reach your site without waiting for you. This is the same switch as "Enable auto-updates" on the Plugins screen.', 'baltoro-secure-my-site' ) . '</p>';
+		echo '</td></tr></table>';
+		submit_button( __( 'Save', 'baltoro-secure-my-site' ), 'primary', 'submit', true, array( 'data-testid' => 'swph-auto-update-save' ) );
+		echo '</form>';
+	}
+
+	/**
+	 * Save this plugin's automatic updates.
+	 */
+	public function handle_auto_update(): void {
+		if ( ! current_user_can( self::capability() ) || ! AutoUpdates::can_change() || ! AutoUpdates::allowed() ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'baltoro-secure-my-site' ), 403 );
+		}
+		check_admin_referer( 'swph_auto_update' );
+		AutoUpdates::set( ! empty( $_POST['swph_auto_update'] ) );
+		wp_safe_redirect( add_query_arg( 'swph_saved', '1', self::url( self::SETTINGS ) . '#swph-updates' ) );
+		exit;
 	}
 
 	/**
@@ -336,6 +418,11 @@ final class Page implements Module {
 			wp_die( esc_html__( 'You are not allowed to do this.', 'baltoro-secure-my-site' ), 403 );
 		}
 		check_admin_referer( 'swph_reset' );
+		if ( empty( $_POST['swph_reset_confirm'] ) ) {
+			self::flash( array( 'error' => __( 'Nothing was reset. Tick the box to confirm, then press the button again.', 'baltoro-secure-my-site' ) ) );
+			wp_safe_redirect( self::url( self::SETTINGS ) . '#swph-reset' );
+			exit;
+		}
 		Settings::reset();
 		wp_safe_redirect( add_query_arg( 'swph_reset', '1', self::url( self::SETTINGS ) ) );
 		exit;

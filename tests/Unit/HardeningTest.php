@@ -100,6 +100,23 @@ class HardeningTest extends TestCase {
 		$this->assertStringContainsString( 'RewriteRule ^wp/wp-includes/[^/]+\.php$ - [F,L]', $sub );
 	}
 
+	public function test_file_blocks_also_work_as_rewrite_rules_for_openlitespeed() {
+		// OpenLiteSpeed ignores <FilesMatch> in .htaccess and only reads rewrite rules.
+		$sensitive = Htaccess::rule( 'sensitive_files', 'wp-content/uploads/', '' );
+		$this->assertStringContainsString( 'RewriteRule (^|/)(?:wp-config\.php|', $sensitive );
+		$this->assertStringContainsString( 'debug\.log|error_log)$ - [NC,F,L]', $sensitive );
+		$this->assertStringContainsString( 'RewriteRule ^wp-admin/install\.php$ - [NC,F,L]', $sensitive );
+		$exposed = Htaccess::rule( 'exposed_files', 'wp-content/uploads/', '' );
+		$this->assertStringContainsString( 'RewriteRule (?:\.(sql|sql\.gz|sql\.zip|bak|backup|old|orig|save|swp|swo|log|dist)|~)$ - [NC,F,L]', $exposed );
+		foreach ( array( '/wp-config.php', '/readme.html', '/sub/debug.log' ) as $path ) {
+			$this->assertSame( 1, preg_match( '#(^|/)(?:' . Htaccess::SENSITIVE . ')$#i', ltrim( $path, '/' ) ), $path );
+		}
+		foreach ( array( 'db.sql', 'site.sql.gz', 'x.BAK', 'notes~', 'wp-content/error.log' ) as $path ) {
+			$this->assertSame( 1, preg_match( '#(?:' . Htaccess::EXPOSED . ')$#i', $path ), $path );
+		}
+		$this->assertSame( 0, preg_match( '#(?:' . Htaccess::EXPOSED . ')$#i', 'wp-content/uploads/photo.jpg' ) );
+	}
+
 	public function test_htaccess_rules_skip_what_does_not_apply() {
 		$this->assertSame( '', Htaccess::rule( 'uploads_php', null, '' ) );
 		$this->assertSame( '', Htaccess::rule( 'uploads_php', '', '' ) );

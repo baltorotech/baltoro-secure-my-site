@@ -18,6 +18,8 @@ SLUG=baltoro-secure-my-site
 WP="wp --path=$WP_DIR"
 fail=0
 
+# A self-hosted runner keeps /tmp between jobs, so start from nothing.
+sudo -n rm -rf "$WP_DIR" "$LOG" "$JAR" 2>/dev/null || rm -rf "$WP_DIR" "$LOG" "$JAR"
 mkdir -p "$WP_DIR"
 $WP core download --version="$WP_VERSION" --skip-content --force
 $WP config create --dbname=wordpress --dbuser=root --dbpass=root --dbhost="$DB_HOST" --skip-check --force --extra-php <<PHP
@@ -25,10 +27,10 @@ define( 'WP_DEBUG', true );
 define( 'WP_DEBUG_LOG', '$LOG' );
 define( 'WP_DEBUG_DISPLAY', false );
 PHP
-$WP db create
+php "$(dirname "$0")/../qa/create-db.php" "$DB_HOST"
 $WP core install --url="$SITE" --title=Smoke --admin_user=admin --admin_password=admin-pass-123 --admin_email=admin@example.com --skip-email
 mkdir -p "$WP_DIR/wp-content/plugins" "$WP_DIR/wp-content/themes"
-$WP theme install twentytwentyfive --activate
+$WP theme install twentytwentyfive --activate || $WP theme install twentytwentyfour --activate
 cp -r "$PLUGIN_DIR" "$WP_DIR/wp-content/plugins/$SLUG"
 : > "$LOG"
 

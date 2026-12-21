@@ -10,12 +10,14 @@
 [![WordPress 6.5+](https://img.shields.io/badge/WordPress-6.5%2B-21759b)](#requirements)
 
 Worried your WordPress site could get hacked? Most break-ins start with a
-guessed password or a weak setting, and end with the attacker making
-themselves an administrator. This plugin blocks every step: it stops password
-guessing on every login path, adds two-factor login, closes common WordPress
-holes with one click, and makes every new admin and role upgrade wait until
-you, the site owner, approve it with the authenticator app on your phone. A
-security score shows you what's left to fix.
+guessed password, a known flaw in a plugin or a weak setting, and end with a
+backdoor file or the attacker making themselves an administrator. This plugin
+blocks every step: a firewall stops attacks before WordPress sees them, a
+malware scan finds backdoors and web shells, login limits and two-factor login
+stop password guessing, one click closes common WordPress holes, and every new
+admin and role upgrade waits until you, the site owner, approve it with the
+authenticator app on your phone. A security score shows you what's left to
+fix.
 
 This repository holds the free plugin for WordPress.org.
 Every feature in it is free, with no locked or expiring features.
@@ -24,7 +26,7 @@ Every feature in it is free, with no locked or expiring features.
 
 **Try it now:** [open a demo site in your browser](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/baltorotech/baltoro-secure-my-site/main/.wordpress-org/blueprints/blueprint.json) with WordPress Playground. It runs entirely in your browser, with nothing to install, and resets when you close the tab.
 
-## 65 protections, all free
+## 79 protections, all free
 
 Everything below is in the plugin today, at no cost. See [HARDENING.md](HARDENING.md) for how each one works.
 
@@ -73,13 +75,36 @@ Everything below is in the plugin today, at no cost. See [HARDENING.md](HARDENIN
 - Every protection can be switched off and undone
 - Checks your site still loads after every file change, and undoes it if not
 - A recovery switch in wp-config.php gets you back in if you're locked out
-- No account, no cloud, no tracking: everything runs on your own site
+- No account needed: every protection runs on your own site, and nothing is sent anywhere unless you turn it on
 
 ### Security score and setup
 
 - A score out of 100, with every check explained in plain words
 - One-click fixes, and clear steps for anything the plugin can't fix
 - A one-step setup screen with the safe settings ticked for you
+- Your score on the WordPress dashboard, with a Recheck now button
+- Optional automatic updates for this plugin, and a check for plugins that don't update themselves
+
+### Firewall
+
+- Blocks SQL injection, cross-site scripting, path traversal, code injection and attack tools before WordPress acts on a request
+- Never checks administrators, and never blocks editors for writing about code
+- Watch-only mode to try it first
+- An off switch for every rule, and a list of what was blocked
+- Optional extended protection that runs before WordPress loads
+- Optional signed rule updates for specific plugin and theme flaws
+
+### Malware scan
+
+- Finds backdoors, web shells, obfuscated code, injected scripts and PHP hidden in uploads
+- Never changes or deletes a file
+- Shows the matching line and what to do next
+- Runs on a button or every week or day, and emails you about new findings
+
+### Alerts
+
+- Browser alerts for malware, waiting admins, switched-off protections and attacks, sent straight to your browser
+- Optional email alerts, daily summaries and a weekly report
 
 ### Closes common WordPress holes
 

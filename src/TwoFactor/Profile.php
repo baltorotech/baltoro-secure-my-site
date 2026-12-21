@@ -7,7 +7,9 @@
 
 namespace SWPH\TwoFactor;
 
+use SWPH\Admin\Help;
 use SWPH\Admin\Page;
+use SWPH\Playground;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -107,15 +109,22 @@ final class Profile {
 			return;
 		}
 		$self = get_current_user_id() === $user->ID;
-		echo '<h2 id="swph-2fa">' . esc_html__( 'Two-factor login', 'baltoro-secure-my-site' ) . '</h2>';
+		echo Help::heading( 'h2', __( 'Two-factor login', 'baltoro-secure-my-site' ), 'two-factor-authentication', '', 'profile', 'swph-2fa' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		wp_nonce_field( self::NONCE . $user->ID, '_swph_2fa_nonce' );
 
 		$new_codes = $self ? get_transient( self::NEW_CODES . $user->ID ) : false;
 		if ( is_array( $new_codes ) ) {
 			delete_transient( self::NEW_CODES . $user->ID );
-			echo '<div class="notice notice-info inline"><p><strong>' . esc_html__( 'Your new backup codes. Save them somewhere safe now; they will not be shown again.', 'baltoro-secure-my-site' ) . '</strong></p><pre>';
-			echo esc_html( implode( "\n", $new_codes ) );
-			echo '</pre></div>';
+			$text = implode( "\n", array_map( 'strval', $new_codes ) );
+			echo '<div class="notice notice-warning inline" data-testid="swph-backup-codes"><p><strong>' . esc_html__( 'Your new backup codes. Save them somewhere safe now; they will not be shown again.', 'baltoro-secure-my-site' ) . '</strong></p>';
+			echo '<pre class="swph-codes">' . esc_html( $text ) . '</pre>';
+			printf(
+				'<p><a class="button" href="%1$s" download="%2$s">%3$s</a></p></div>',
+				// A data: address keeps the codes in this page; nothing is sent anywhere.
+				esc_attr( 'data:text/plain;charset=utf-8,' . rawurlencode( $text . "\n" ) ),
+				esc_attr( sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) . '-backup-codes.txt' ) ),
+				esc_html__( 'Download as a text file', 'baltoro-secure-my-site' )
+			);
 		}
 
 		echo '<table class="form-table" role="presentation">';
@@ -152,16 +161,22 @@ final class Profile {
 			$issuer = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 			$uri    = Totp::uri( $secret, $user->user_login, '' !== $issuer ? $issuer : (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 			echo '<p>' . esc_html__( 'Scan this code with an authenticator app such as Google Authenticator, Microsoft Authenticator, 1Password or Bitwarden. Then enter the 6-digit code it shows.', 'baltoro-secure-my-site' ) . '</p>';
-			echo '<div id="swph-2fa-qr" data-uri="' . esc_attr( $uri ) . '" style="width:200px;height:200px;background:#fff"></div>';
-			echo '<p>' . esc_html__( 'Can\'t scan it? Enter this key instead:', 'baltoro-secure-my-site' ) . ' <code>' . esc_html( trim( chunk_split( $secret, 4, ' ' ) ) ) . '</code></p>';
+			echo '<div id="swph-2fa-qr" class="swph-qr" data-uri="' . esc_attr( $uri ) . '" role="img" aria-label="' . esc_attr__( 'QR code for your authenticator app. If you can\'t scan it, use the key below.', 'baltoro-secure-my-site' ) . '"></div>';
+			echo '<p>' . esc_html__( 'Can\'t scan it? Enter this key instead:', 'baltoro-secure-my-site' ) . ' <code class="swph-key" data-testid="swph-2fa-key">' . esc_html( trim( chunk_split( $secret, 4, ' ' ) ) ) . '</code></p>';
 			echo '<p><label for="swph_2fa_confirm">' . esc_html__( 'Code from the app', 'baltoro-secure-my-site' ) . '</label><br />';
-			echo '<input type="text" id="swph_2fa_confirm" name="swph_2fa_confirm" class="regular-text" inputmode="numeric" autocomplete="one-time-code" /></p>';
+			echo '<input type="text" id="swph_2fa_confirm" name="swph_2fa_confirm" class="regular-text" inputmode="numeric" autocomplete="one-time-code" data-testid="swph-2fa-confirm" /> ';
+			// Same form as the rest of the profile; the button just names what saving does here.
+			echo '<input type="submit" name="swph_2fa_turn_on" class="button" value="' . esc_attr__( 'Check code and turn on', 'baltoro-secure-my-site' ) . '" data-testid="swph-2fa-turn-on" /></p>';
 		}
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Email codes', 'baltoro-secure-my-site' ) . '</th><td><label>';
 		echo '<input type="checkbox" name="swph_2fa_email" value="1" ' . checked( Account::email_enabled( $user->ID ), true, false ) . ' /> ';
-		echo esc_html__( 'Let me log in with a code sent to my email address', 'baltoro-secure-my-site' ) . '</label></td></tr>';
+		echo esc_html__( 'Let me log in with a code sent to my email address', 'baltoro-secure-my-site' ) . '</label>';
+		if ( Playground::is() ) {
+			echo '<p class="description">' . esc_html__( 'This demo can\'t send email, so use an authenticator app here.', 'baltoro-secure-my-site' ) . '</p>';
+		}
+		echo '</td></tr>';
 
 		$left = BackupCodes::remaining( $user->ID );
 		echo '<tr><th scope="row">' . esc_html__( 'Backup codes', 'baltoro-secure-my-site' ) . '</th><td>';
@@ -249,6 +264,10 @@ final class Profile {
 		$email    = ! empty( $_POST['swph_2fa_email'] );
 		$toggle   = Account::email_enabled( $user_id ) !== $email;
 		$setup    = ! $has_totp && '' !== $confirm;
+		if ( ! $has_totp && '' === $confirm && ! empty( $_POST['swph_2fa_turn_on'] ) ) {
+			$errors->add( 'swph_2fa_confirm', __( 'Enter the 6-digit code from your authenticator app, then press the button again.', 'baltoro-secure-my-site' ) );
+			return;
+		}
 		if ( ! $setup && ! $turn_off && ! $new_set && ! $toggle ) {
 			return;
 		}
