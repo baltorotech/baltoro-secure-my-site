@@ -7,6 +7,8 @@
 
 namespace SWPH\Admin;
 
+use SWPH\Connect\Connect;
+use SWPH\Connect\Screen;
 use SWPH\Hardening\Fixes;
 use SWPH\Hardening\Htaccess;
 use SWPH\Score\Checks;
@@ -75,17 +77,41 @@ final class Dashboard {
 	/**
 	 * Score badge.
 	 *
-	 * @param int $score Score.
+	 * @param int    $score Score.
+	 * @param string $extra Extra class, such as 'swph-score--before'.
 	 */
-	private function badge( int $score ): void {
-		$tone = $score >= 80 ? 'good' : ( $score >= 60 ? 'fair' : 'poor' );
+	public static function badge( int $score, string $extra = '' ): void {
+		$tone  = $score >= 80 ? 'good' : ( $score >= 60 ? 'fair' : 'poor' );
+		$value = max( 0, min( 100, $score ) );
 		printf(
-			'<div class="swph-score swph-score--%1$s" role="img" aria-label="%2$s"><span class="swph-score__num">%3$d</span><span class="swph-score__label">%4$s</span></div>',
+			'<div class="swph-score swph-score--%1$s %5$s" role="img" aria-label="%2$s" data-testid="swph-score" data-score="%3$d">'
+			. '<svg class="swph-score__gauge" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
+			. '<circle class="swph-score__track" cx="60" cy="60" r="52" />'
+			. '<circle class="swph-score__arc" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="%6$d 100" transform="rotate(-90 60 60)" />'
+			. '</svg>'
+			. '<span class="swph-score__num" aria-hidden="true">%3$d</span><span class="swph-score__label" aria-hidden="true">%4$s</span></div>',
 			esc_attr( $tone ),
-			/* translators: %d: score out of 100. */
-			esc_attr( sprintf( __( 'Security score %d out of 100', 'baltoro-secure-my-site' ), $score ) ),
+			/* translators: 1: score out of 100, 2: rating such as "Good". */
+			esc_attr( sprintf( __( 'Security score %1$d out of 100: %2$s', 'baltoro-secure-my-site' ), $score, Score::label( $score ) ) ),
 			(int) $score,
-			esc_html( Score::label( $score ) )
+			esc_html( Score::label( $score ) ),
+			esc_attr( $extra ),
+			(int) $value
+		);
+	}
+
+	/**
+	 * Status words. They read as a verdict on the check's title, which names the
+	 * safe state ("The file editor is off"), so a failing row says what to do.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function status_labels(): array {
+		return array(
+			Checks::FAIL => __( 'To do', 'baltoro-secure-my-site' ),
+			Checks::WARN => __( 'Suggested', 'baltoro-secure-my-site' ),
+			Checks::PASS => __( 'Done', 'baltoro-secure-my-site' ),
+			Checks::INFO => __( 'Info', 'baltoro-secure-my-site' ),
 		);
 	}
 
@@ -96,40 +122,51 @@ final class Dashboard {
 		$checks = Checks::all();
 		$score  = Score::of( $checks );
 		$counts = Score::counts( $checks );
+		// This is a full check, so the dashboard widget can show it too.
+		Widget::store( $checks );
 
-		echo '<h1>' . esc_html__( 'Security', 'baltoro-secure-my-site' ) . '</h1>';
+		echo '<h1>' . esc_html__( 'Dashboard', 'baltoro-secure-my-site' ) . '</h1>';
 		Page::render_flash();
 
-		echo '<div class="swph-summary">';
-		$this->badge( $score );
-		echo '<div>';
+		$todo = (int) $counts[ Checks::FAIL ];
+		$warn = (int) $counts[ Checks::WARN ];
+		if ( $todo > 0 ) {
+			/* translators: %d: number of checks to do. */
+			$headline = sprintf( _n( '%d thing to do', '%d things to do', $todo, 'baltoro-secure-my-site' ), $todo );
+		} elseif ( $warn > 0 ) {
+			$headline = __( 'The essentials are done', 'baltoro-secure-my-site' );
+		} else {
+			$headline = __( 'Every check is done', 'baltoro-secure-my-site' );
+		}
+
+		echo '<div class="swph-summary" data-testid="swph-summary">';
+		self::badge( $score );
+		echo '<div class="swph-summary__body">';
+		echo '<p class="swph-summary__headline">' . esc_html( $headline ) . '</p>';
 		printf(
 			'<p class="swph-summary__text">%s</p>',
 			esc_html(
 				sprintf(
-					/* translators: 1: passed checks, 2: warnings, 3: problems. */
-					__( '%1$d checks passed, %2$d to improve, %3$d problems.', 'baltoro-secure-my-site' ),
-					$counts[ Checks::PASS ],
-					$counts[ Checks::WARN ],
-					$counts[ Checks::FAIL ]
+					/* translators: 1: checks to do, 2: suggestions, 3: checks done. */
+					__( '%1$d to do, %2$d suggested, %3$d done. The list starts with what matters most.', 'baltoro-secure-my-site' ),
+					$todo,
+					$warn,
+					(int) $counts[ Checks::PASS ]
 				)
 			)
 		);
+		echo '<p class="swph-summary__actions">';
 		if ( ! get_option( self::SETUP_DONE ) ) {
-			printf( '<p><a class="button button-primary" href="%s">%s</a></p>', esc_url( self::setup_url() ), esc_html__( 'Run the 1-minute setup', 'baltoro-secure-my-site' ) );
+			printf( '<a class="button button-primary" href="%s" data-testid="swph-run-setup">%s</a>', esc_url( self::setup_url() ), esc_html__( 'Run the 1-minute setup', 'baltoro-secure-my-site' ) );
 		} else {
-			printf( '<p><a href="%s">%s</a></p>', esc_url( self::setup_url() ), esc_html__( 'Run the setup again', 'baltoro-secure-my-site' ) );
+			printf( '<a class="button" href="%s" data-testid="swph-run-setup">%s</a>', esc_url( self::setup_url() ), esc_html__( 'Run the setup again', 'baltoro-secure-my-site' ) );
 		}
-		echo '</div></div>';
+		printf( '<a href="%s">%s</a>', esc_url( Page::url( Page::HARDENING ) ), esc_html__( 'See every hardening switch', 'baltoro-secure-my-site' ) );
+		echo '</p></div></div>';
+		Screen::card();
 
-		$fixes  = Fixes::all();
-		$labels = array(
-			Checks::PASS => __( 'Passed', 'baltoro-secure-my-site' ),
-			Checks::WARN => __( 'Improve', 'baltoro-secure-my-site' ),
-			Checks::FAIL => __( 'Problem', 'baltoro-secure-my-site' ),
-			Checks::INFO => __( 'Info', 'baltoro-secure-my-site' ),
-		);
-		$order  = array(
+		$fixes = Fixes::all();
+		$order = array(
 			Checks::FAIL => 0,
 			Checks::WARN => 1,
 			Checks::INFO => 2,
@@ -153,27 +190,85 @@ final class Dashboard {
 					return ( $order[ $a['status'] ] ?? 9 ) <=> ( $order[ $b['status'] ] ?? 9 );
 				}
 			);
-			echo '<h2>' . esc_html( $title ) . '</h2><table class="widefat striped swph-checks"><tbody>';
-			foreach ( $rows as $check ) {
-				$status = (string) $check['status'];
-				echo '<tr><td class="swph-checks__status"><span class="swph-pill swph-pill--' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span></td>';
-				echo '<td><strong>' . esc_html( (string) $check['title'] ) . '</strong>';
-				if ( '' !== (string) $check['detail'] && Checks::PASS !== $status ) {
-					echo '<br /><span class="description">' . esc_html( (string) $check['detail'] ) . '</span>';
-				}
-				if ( '' !== (string) $check['help'] ) {
-					echo '<br /><span class="swph-help">' . esc_html( (string) $check['help'] ) . '</span>';
-				}
-				echo '</td><td class="swph-checks__action">';
-				$fix = $check['fix'];
-				if ( is_string( $fix ) && isset( $fixes[ $fix ] ) && $fixes[ $fix ]['available'] ) {
-					$this->fix_button( $fix, 'core_scan' === $fix ? __( 'Check now', 'baltoro-secure-my-site' ) : ( 'mu_review' === $fix ? __( 'Mark as reviewed', 'baltoro-secure-my-site' ) : __( 'Fix', 'baltoro-secure-my-site' ) ) );
-				}
-				echo '</td></tr>';
+			$open = array_values(
+				array_filter(
+					$rows,
+					static function ( $check ) {
+						return Checks::PASS !== $check['status'];
+					}
+				)
+			);
+			$done = array_slice( $rows, count( $open ) );
+			$id   = 'swph-group-' . sanitize_html_class( (string) $group );
+
+			echo '<section class="swph-group' . ( array() === $open ? ' swph-group--clear' : '' ) . '" aria-labelledby="' . esc_attr( $id ) . '" data-testid="swph-group-' . esc_attr( (string) $group ) . '">';
+			echo '<h2 id="' . esc_attr( $id ) . '">' . esc_html( $title ) . '</h2>';
+			if ( array() !== $open ) {
+				$this->check_table( $open, $fixes, $title );
 			}
-			echo '</tbody></table>';
+			if ( array() !== $done ) {
+				/* translators: %d: number of checks. */
+				echo '<details class="swph-done"><summary>' . esc_html( sprintf( _n( '%d check done', '%d checks done', count( $done ), 'baltoro-secure-my-site' ), count( $done ) ) ) . '</summary>';
+				$this->check_table( $done, $fixes, $title );
+				echo '</details>';
+			}
+			echo '</section>';
 		}
-		printf( '<p><a href="%s">%s</a></p>', esc_url( Page::url( Page::HARDENING ) ), esc_html__( 'See and change every hardening switch', 'baltoro-secure-my-site' ) );
+	}
+
+	/**
+	 * One table of checks.
+	 *
+	 * @param array[] $rows    Checks.
+	 * @param array   $fixes   Fixes::all().
+	 * @param string  $caption Group title, for screen readers.
+	 */
+	private function check_table( array $rows, array $fixes, string $caption ): void {
+		$labels = self::status_labels();
+		echo '<table class="widefat striped swph-checks"><caption class="screen-reader-text">' . esc_html( $caption ) . '</caption><tbody>';
+		foreach ( $rows as $check ) {
+			$status = (string) $check['status'];
+			$title  = (string) $check['title'];
+			echo '<tr data-testid="swph-check" data-status="' . esc_attr( $status ) . '">';
+			echo '<td class="swph-checks__status"><span class="swph-pill swph-pill--' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span></td>';
+			echo '<th scope="row" class="swph-checks__title">' . esc_html( $title );
+			if ( '' !== (string) $check['detail'] && Checks::PASS !== $status ) {
+				echo '<span class="description">' . esc_html( (string) $check['detail'] ) . '</span>';
+			}
+			$more = Checks::PASS !== $status && ! empty( $check['topic'] ) ? ' ' . Help::more( (string) $check['topic'], $title, '', 'dashboard' ) : '';
+			if ( '' !== (string) $check['help'] || '' !== $more ) {
+				echo '<span class="swph-help">' . esc_html( (string) $check['help'] ) . $more . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $more is escaped in Help::more().
+			}
+			echo '</th><td class="swph-checks__action">';
+			$fix  = $check['fix'];
+			$link = isset( $check['link'] ) && is_array( $check['link'] ) ? $check['link'] : array();
+			if ( 'header_hsts' === $fix ) {
+				// Browsers keep HSTS for a year, so it is switched on next to its warning, not in one click.
+				$this->action_link( Page::url( Page::HARDENING ) . '#swph-headers', __( 'Review', 'baltoro-secure-my-site' ), $title );
+			} elseif ( is_string( $fix ) && isset( $fixes[ $fix ] ) && $fixes[ $fix ]['available'] ) {
+				$this->fix_button( $fix, 'core_scan' === $fix ? __( 'Check now', 'baltoro-secure-my-site' ) : ( 'mu_review' === $fix ? __( 'Mark as reviewed', 'baltoro-secure-my-site' ) : __( 'Fix', 'baltoro-secure-my-site' ) ), $title );
+			} elseif ( isset( $link['url'], $link['label'] ) ) {
+				$this->action_link( (string) $link['url'], (string) $link['label'], '' );
+			}
+			echo '</td></tr>';
+		}
+		echo '</tbody></table>';
+	}
+
+	/**
+	 * A button-styled link in the action column.
+	 *
+	 * @param string $url   Address.
+	 * @param string $label Visible text.
+	 * @param string $about Check title, read after the label by screen readers.
+	 */
+	private function action_link( string $url, string $label, string $about ): void {
+		printf(
+			'<a class="button" href="%1$s" data-testid="swph-check-link">%2$s%3$s</a>',
+			esc_url( $url ),
+			esc_html( $label ),
+			'' === $about ? '' : '<span class="screen-reader-text">: ' . esc_html( $about ) . '</span>'
+		);
 	}
 
 	/**
@@ -181,12 +276,17 @@ final class Dashboard {
 	 *
 	 * @param string $fix   Fix ID.
 	 * @param string $label Button text.
+	 * @param string $about Check title, read after the label by screen readers.
 	 */
-	private function fix_button( string $fix, string $label ): void {
+	private function fix_button( string $fix, string $label, string $about = '' ): void {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="swph_fix" /><input type="hidden" name="fix" value="' . esc_attr( $fix ) . '" />';
 		wp_nonce_field( 'swph_fix_' . $fix );
-		echo '<button type="submit" class="button">' . esc_html( $label ) . '</button></form>';
+		echo '<button type="submit" class="button" data-testid="swph-fix" data-fix="' . esc_attr( $fix ) . '">' . esc_html( $label );
+		if ( '' !== $about ) {
+			echo '<span class="screen-reader-text">: ' . esc_html( $about ) . '</span>';
+		}
+		echo '</button></form>';
 	}
 
 	/**
@@ -203,21 +303,22 @@ final class Dashboard {
 	}
 
 	/**
-	 * Fixes the setup screen offers on this site.
+	 * Fixes the setup screen offers on this site, each with the group of the
+	 * check it fixes.
 	 *
 	 * @return array<string,array>
 	 */
 	private function offered(): array {
 		$failing = array();
 		foreach ( Checks::all() as $check ) {
-			if ( Checks::PASS !== $check['status'] && is_string( $check['fix'] ) ) {
-				$failing[ $check['fix'] ] = true;
+			if ( Checks::PASS !== $check['status'] && is_string( $check['fix'] ) && ! isset( $failing[ $check['fix'] ] ) ) {
+				$failing[ $check['fix'] ] = (string) $check['group'];
 			}
 		}
 		$out = array();
 		foreach ( Fixes::all() as $id => $fix ) {
 			if ( $fix['available'] && isset( $failing[ $id ] ) && ! in_array( $id, array( 'mu_review', 'core_scan', 'xmlrpc_off' ), true ) ) {
-				$out[ $id ] = $fix;
+				$out[ $id ] = $fix + array( 'group' => $failing[ $id ] );
 			}
 		}
 		return $out;
@@ -227,50 +328,118 @@ final class Dashboard {
 	 * The setup screen.
 	 */
 	private function render_setup(): void {
+		// Connect comes first, once: until the admin allows or skips it.
+		if ( Connect::should_offer() ) {
+			echo '<h1>' . esc_html__( 'Set up Baltoro Secure My Site', 'baltoro-secure-my-site' ) . '</h1>';
+			Page::render_flash();
+			Screen::optin( 'setup', 'setup' );
+			return;
+		}
 		echo '<h1>' . esc_html__( 'Secure your site in one step', 'baltoro-secure-my-site' ) . '</h1>';
 		Page::render_flash();
 		$score = Score::of( Checks::all() );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
-		$before = isset( $_GET['before'] ) ? absint( $_GET['before'] ) : null;
-		echo '<div class="swph-summary">';
-		if ( null !== $before && $before !== $score ) {
-			$this->badge( $before );
-			echo '<span class="swph-arrow" aria-hidden="true">&rarr;</span>';
-		}
-		$this->badge( $score );
-		echo '</div>';
-
+		$before  = isset( $_GET['before'] ) ? absint( $_GET['before'] ) : null;
 		$offered = $this->offered();
-		if ( array() === $offered ) {
-			echo '<p>' . esc_html__( 'All the safe settings are on.', 'baltoro-secure-my-site' ) . '</p>';
+
+		echo '<div class="swph-summary" data-testid="swph-summary"><div class="swph-scores">';
+		if ( null !== $before && $before !== $score ) {
+			self::badge( $before, 'swph-score--before' );
+			echo '<svg class="swph-arrow" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+		}
+		self::badge( $score );
+		echo '</div><div class="swph-summary__body">';
+		if ( null !== $before && $before !== $score ) {
+			/* translators: 1: score before, 2: score now. */
+			echo '<p class="swph-summary__headline">' . esc_html( sprintf( __( 'Your score went from %1$d to %2$d.', 'baltoro-secure-my-site' ), $before, $score ) ) . '</p>';
+		} elseif ( array() === $offered ) {
+			echo '<p class="swph-summary__headline">' . esc_html__( 'All the safe settings are on.', 'baltoro-secure-my-site' ) . '</p>';
 		} else {
-			echo '<p>' . esc_html__( 'These settings are safe for almost every site. Untick any you are unsure about; you can change each one later under Security > Hardening.', 'baltoro-secure-my-site' ) . '</p>';
-			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+			/* translators: %d: number of settings. */
+			echo '<p class="swph-summary__headline">' . esc_html( sprintf( _n( '%d safe setting is ready to turn on', '%d safe settings are ready to turn on', count( $offered ), 'baltoro-secure-my-site' ), count( $offered ) ) ) . '</p>';
+		}
+		if ( array() !== $offered ) {
+			echo '<p class="swph-summary__text">' . esc_html__( 'These settings are safe for almost every site. Untick any you are unsure about; you can change each one later under Baltoro Security > Hardening.', 'baltoro-secure-my-site' ) . '</p>';
+		}
+		echo '</div></div>';
+
+		if ( array() !== $offered ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-testid="swph-setup-form">';
 			echo '<input type="hidden" name="action" value="swph_setup" /><input type="hidden" name="before" value="' . esc_attr( (string) $score ) . '" />';
 			wp_nonce_field( 'swph_setup' );
-			echo '<fieldset class="swph-setup">';
-			foreach ( $offered as $id => $fix ) {
-				printf(
-					'<label><input type="checkbox" name="fixes[]" value="%1$s" %2$s /> %3$s%4$s</label><br />',
-					esc_attr( $id ),
-					checked( $fix['recommended'], true, false ),
-					esc_html( $fix['label'] ),
-					$fix['writes'] ? ' <span class="description">' . esc_html__( '(changes a file; undone automatically if the site stops loading)', 'baltoro-secure-my-site' ) . '</span>' : ''
+			foreach ( Checks::groups() as $group => $title ) {
+				$items = array_filter(
+					$offered,
+					static function ( $fix ) use ( $group ) {
+						return $group === $fix['group'];
+					}
 				);
+				if ( array() === $items ) {
+					continue;
+				}
+				echo '<fieldset class="swph-setup"><legend>' . esc_html( $title ) . '</legend>';
+				foreach ( $items as $id => $fix ) {
+					$note = '';
+					if ( $fix['writes'] ) {
+						$note = __( 'Changes a file. Undone automatically if the site stops loading.', 'baltoro-secure-my-site' );
+					} elseif ( 'header_hsts' === $id ) {
+						$note = __( 'Browsers remember this for a year. Leave it off unless every page and subdomain works over HTTPS.', 'baltoro-secure-my-site' );
+					}
+					printf(
+						'<label><input type="checkbox" name="fixes[]" value="%1$s" %2$s data-testid="swph-setup-fix" /> %3$s%4$s</label>',
+						esc_attr( $id ),
+						checked( $fix['recommended'], true, false ),
+						esc_html( $fix['label'] ),
+						'' === $note ? '' : ' <span class="description">' . esc_html( $note ) . '</span>'
+					);
+				}
+				echo '</fieldset>';
 			}
-			echo '</fieldset>';
-			submit_button( __( 'Apply', 'baltoro-secure-my-site' ) );
+			if ( Htaccess::litespeed() && Htaccess::available() ) {
+				echo '<p class="description">' . esc_html( Htaccess::restart_note() ) . '</p>';
+			}
+			submit_button( __( 'Turn on the ticked settings', 'baltoro-secure-my-site' ), 'primary', 'submit', true, array( 'data-testid' => 'swph-setup-apply' ) );
 			echo '</form>';
 		}
 
-		echo '<h2>' . esc_html__( 'Two more steps that need you', 'baltoro-secure-my-site' ) . '</h2><ol>';
-		printf( '<li><a href="%s">%s</a></li>', esc_url( admin_url( 'profile.php#swph-2fa' ) ), esc_html__( 'Set up an authenticator app for your own account.', 'baltoro-secure-my-site' ) );
+		echo '<h2>' . esc_html__( 'Then two steps only you can do', 'baltoro-secure-my-site' ) . '</h2><ol class="swph-steps">';
+		$me      = wp_get_current_user();
+		$has_app = null !== \SWPH\TwoFactor\Account::totp_secret( (int) $me->ID );
+		$this->step(
+			__( 'Set up an authenticator app for your own account, so a stolen password is not enough to log in.', 'baltoro-secure-my-site' ),
+			$has_app,
+			admin_url( 'profile.php#swph-2fa' ),
+			__( 'Set up the app', 'baltoro-secure-my-site' )
+		);
 		if ( ! is_multisite() ) {
-			printf( '<li><a href="%s">%s</a></li>', esc_url( Page::url( 'swph-approvals' ) ), esc_html__( 'Turn on approvals, so new admins need your OK.', 'baltoro-secure-my-site' ) );
+			$this->step(
+				__( 'Turn on approvals, so new admin accounts need your OK before they work.', 'baltoro-secure-my-site' ),
+				class_exists( 'SWPH_Gate_Enforcer', false ) && \SWPH_Gate_Enforcer::armed(),
+				Page::url( 'swph-approvals' ),
+				__( 'Turn on approvals', 'baltoro-secure-my-site' )
+			);
 		}
 		echo '</ol>';
-		printf( '<p><a class="button" href="%s">%s</a></p>', esc_url( Page::url( Page::SLUG ) ), esc_html__( 'Go to the dashboard', 'baltoro-secure-my-site' ) );
+		printf( '<p><a class="button" href="%s" data-testid="swph-go-dashboard">%s</a></p>', esc_url( Page::url( Page::SLUG ) ), esc_html__( 'Go to the dashboard', 'baltoro-secure-my-site' ) );
+	}
+
+	/**
+	 * One step in the "only you can do" list.
+	 *
+	 * @param string $text  What the step is.
+	 * @param bool   $done  Whether it is done.
+	 * @param string $url   Where to do it.
+	 * @param string $label Button text.
+	 */
+	private function step( string $text, bool $done, string $url, string $label ): void {
+		echo '<li><p class="swph-steps__text">' . esc_html( $text ) . '</p>';
+		if ( $done ) {
+			echo '<span class="swph-steps__done">' . esc_html__( 'Done', 'baltoro-secure-my-site' ) . '</span>';
+		} else {
+			printf( '<a class="button" href="%s">%s</a>', esc_url( $url ), esc_html( $label ) );
+		}
+		echo '</li>';
 	}
 
 	/**

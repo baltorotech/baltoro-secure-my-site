@@ -78,7 +78,7 @@ final class Manager implements Module {
 		add_action( 'application_password_did_authenticate', array( $this, 'note_app_password' ), 10, 1 );
 		add_filter( 'authenticate', array( $this, 'authenticate' ), 100, 1 );
 		add_action( 'set_logged_in_cookie', array( $this, 'capture_token' ), 10, 6 );
-		add_filter( 'send_auth_cookies', array( $this, 'send_auth_cookies' ), 100 );
+		add_filter( 'send_auth_cookies', array( $this, 'send_auth_cookies' ), PHP_INT_MAX );
 		add_action( 'wp_login', array( $this, 'start_challenge' ), 0, 2 );
 		add_action( 'login_form_' . self::ACTION, array( $this, 'challenge_page' ) );
 	}
@@ -122,6 +122,35 @@ final class Manager implements Module {
 				'swph_2fa_required',
 				__( 'This account uses two-factor login. Log in on the login page, or use an application password here.', 'baltoro-secure-my-site' )
 			);
+		}
+		// A login page's password check before it sends the form: never skip
+		// here (a trusted-device check would use up the device's token on a
+		// login that hasn't happened yet). The form itself asks for the code.
+		if ( wp_doing_ajax() ) {
+			$this->pending = (int) $user->ID;
+			return $user;
+		}
+		/**
+		 * Filters whether this login may skip the second step, for example on
+		 * a device the user chose to trust. Runs only for a user who passed the
+		 * password and lockout checks and would otherwise be asked for a code.
+		 * Return true only after checking something the user's own browser holds.
+		 *
+		 * @since 1.1.3
+		 *
+		 * @param bool     $skip Whether to skip. Default false.
+		 * @param \WP_User $user The user logging in.
+		 */
+		if ( true === apply_filters( 'swph_2fa_skip', false, $user ) ) {
+			/**
+			 * Fires when the second step was skipped by the swph_2fa_skip filter.
+			 *
+			 * @since 1.1.3
+			 *
+			 * @param \WP_User $user The user logging in.
+			 */
+			do_action( 'swph_2fa_skipped', $user );
+			return $user;
 		}
 		$this->pending = (int) $user->ID;
 		return $user;
@@ -406,8 +435,33 @@ final class Manager implements Module {
 	private function no_login_page(): bool {
 		return ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST )
 			|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
-			|| wp_doing_ajax()
+			|| ( wp_doing_ajax() && ! $this->login_precheck() )
 			|| ( defined( 'WP_CLI' ) && WP_CLI );
+	}
+
+	/**
+	 * Whether this AJAX request is a login page checking the password before it
+	 * sends the form. Wordfence's login security does this whenever its CAPTCHA,
+	 * two-factor login or passkeys are on, and shows any error we return, so
+	 * refusing it would lock our two-factor users out. The request is treated
+	 * like the login page: the user is marked pending and no login cookie can
+	 * go out, so the code is asked for when the form itself is sent.
+	 */
+	private function login_precheck(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only names the request; nothing is changed.
+		$action = isset( $_POST['action'] ) && is_string( $_POST['action'] ) ? sanitize_key( wp_unslash( $_POST['action'] ) ) : '';
+		$known  = 'wordfence_ls_authenticate' === $action && class_exists( 'WordfenceLS\\Controller_WordfenceLS', false );
+		/**
+		 * Filters whether an AJAX request is a login form's password check that
+		 * runs before the form is sent. Such a request must never set login
+		 * cookies itself; ours are held back until the code step either way.
+		 *
+		 * @since 1.2.0
+		 *
+		 * @param bool   $precheck Whether it is. True for Wordfence's check.
+		 * @param string $action   The AJAX action.
+		 */
+		return true === apply_filters( 'swph_2fa_login_precheck', $known, $action );
 	}
 
 	/**
@@ -506,16 +560,29 @@ final class Manager implements Module {
 		);
 		$action = site_url( 'wp-login.php?action=' . self::ACTION . '&method=' . $method, 'login_post' );
 
+		// Core's login stylesheet does the rest; this only sizes the code field.
+		wp_add_inline_style( 'login', '.swph-2fa-form .swph-code{font-size:24px;letter-spacing:.25em;text-align:center;font-variant-numeric:tabular-nums}.swph-2fa-form .swph-2fa-intro{margin-bottom:16px}' );
 		login_header( __( 'Two-factor login', 'baltoro-secure-my-site' ), '', $errors );
 		?>
-		<form name="swph_2fa" id="loginform" action="<?php echo esc_url( $action ); ?>" method="post" autocomplete="off">
-			<p><?php echo esc_html( $labels[ $method ] ?? $labels['email'] ); ?></p>
+		<form name="swph_2fa" id="loginform" class="swph-2fa-form" action="<?php echo esc_url( $action ); ?>" method="post" autocomplete="off" data-testid="swph-2fa-form" data-method="<?php echo esc_attr( $method ); ?>">
+			<p class="swph-2fa-intro" id="swph_code_help"><?php echo esc_html( $labels[ $method ] ?? $labels['email'] ); ?></p>
 			<p>
-				<label for="swph_code"><?php esc_html_e( 'Code', 'baltoro-secure-my-site' ); ?></label>
-				<input type="text" name="swph_code" id="swph_code" class="input" value="" size="20" autofocus
-					<?php echo 'backup' === $method ? '' : 'inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code"'; ?> />
+				<label for="swph_code"><?php echo 'backup' === $method ? esc_html__( 'Backup code', 'baltoro-secure-my-site' ) : esc_html__( '6-digit code', 'baltoro-secure-my-site' ); ?></label>
+				<input type="text" name="swph_code" id="swph_code" class="input swph-code" value="" size="20" autofocus aria-describedby="swph_code_help" data-testid="swph-2fa-code"
+					<?php echo 'backup' === $method ? 'autocomplete="off" spellcheck="false" autocapitalize="off"' : 'inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code"'; ?> />
 			</p>
 			<input type="hidden" name="swph_token" value="<?php echo esc_attr( $token ); ?>" />
+			<?php
+			/**
+			 * Fires inside the two-factor form, before the buttons.
+			 *
+			 * @since 1.1.3
+			 *
+			 * @param \WP_User $user   The user logging in.
+			 * @param string   $method totp, email or backup.
+			 */
+			do_action( 'swph_2fa_form_fields', $user, $method );
+			?>
 			<p class="submit">
 				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php esc_attr_e( 'Log in', 'baltoro-secure-my-site' ); ?>" />
 				<?php if ( 'email' === $method ) : ?>

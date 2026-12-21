@@ -26,6 +26,7 @@ final class ConfigWriter {
 
 	const HTACCESS  = 'htaccess';
 	const WP_CONFIG = 'wp-config';
+	const USER_INI  = 'user-ini';
 
 	/**
 	 * Lock option name.
@@ -51,7 +52,7 @@ final class ConfigWriter {
 	 * @param string $marker Block name.
 	 */
 	public static function begin_marker( string $type, string $marker ): string {
-		return ( self::WP_CONFIG === $type ? '// ' : '# ' ) . 'BEGIN SWPH ' . $marker;
+		return self::comment( $type ) . 'BEGIN SWPH ' . $marker;
 	}
 
 	/**
@@ -61,7 +62,19 @@ final class ConfigWriter {
 	 * @param string $marker Block name.
 	 */
 	public static function end_marker( string $type, string $marker ): string {
-		return ( self::WP_CONFIG === $type ? '// ' : '# ' ) . 'END SWPH ' . $marker;
+		return self::comment( $type ) . 'END SWPH ' . $marker;
+	}
+
+	/**
+	 * The comment prefix of a file type.
+	 *
+	 * @param string $type File type.
+	 */
+	private static function comment( string $type ): string {
+		if ( self::WP_CONFIG === $type ) {
+			return '// ';
+		}
+		return self::USER_INI === $type ? '; ' : '# ';
 	}
 
 	/**
@@ -138,6 +151,9 @@ final class ConfigWriter {
 		if ( self::HTACCESS === $type ) {
 			return $wrapped . ( '' === trim( $content ) ? '' : "\n" . ltrim( $content ) );
 		}
+		if ( self::USER_INI === $type ) {
+			return ( '' === trim( $content ) ? '' : rtrim( $content ) . "\n\n" ) . $wrapped;
+		}
 
 		$lines = preg_split( '/(?<=\n)/', $content );
 		foreach ( array( '/^\s*\/\*\s*That\'s all, stop editing!/', '/^\s*require(_once)?\s*\(?\s*ABSPATH\s*\.\s*[\'"]wp-settings\.php[\'"]\s*\)?\s*;/' ) as $anchor ) {
@@ -211,6 +227,10 @@ final class ConfigWriter {
 			}
 			return null;
 		}
+		if ( self::USER_INI === $type ) {
+			$htaccess = self::path( self::HTACCESS );
+			return null === $htaccess ? null : dirname( $htaccess ) . '/.user.ini';
+		}
 		if ( file_exists( ABSPATH . 'wp-config.php' ) ) {
 			return ABSPATH . 'wp-config.php';
 		}
@@ -251,31 +271,41 @@ final class ConfigWriter {
 	/**
 	 * Remove a block, with a health check and rollback.
 	 *
-	 * @param string $type   File type.
-	 * @param string $marker Block name.
+	 * @param string      $type   File type.
+	 * @param string      $marker Block name.
+	 * @param string|null $path   The file, when known from when the block was
+	 *                            written (.htaccess or .user.ini only).
 	 * @return true|\WP_Error
 	 */
-	public static function delete_block( string $type, string $marker ) {
+	public static function delete_block( string $type, string $marker, ?string $path = null ) {
 		return self::change(
 			$type,
 			static function ( string $content ) use ( $type, $marker ) {
 				return self::remove_block( $content, $type, $marker );
-			}
+			},
+			true,
+			$path
 		);
 	}
 
 	/**
 	 * Apply a change to a config file safely.
 	 *
-	 * @param string   $type      File type.
-	 * @param callable $transform Takes the old content and returns new content, or null to refuse.
+	 * @param string      $type      File type.
+	 * @param callable    $transform Takes the old content and returns new content, or null to refuse.
+	 * @param bool        $removing  Only taking our own block out: allowed even where the server
+	 *                               can't be detected (WP-CLI and cron have no SERVER_SOFTWARE).
+	 * @param string|null $known     Path to use instead of working it out (see delete_block()).
 	 * @return true|\WP_Error
 	 */
-	private static function change( string $type, callable $transform ) {
-		if ( self::HTACCESS === $type && ! self::supports_htaccess() ) {
+	private static function change( string $type, callable $transform, bool $removing = false, ?string $known = null ) {
+		if ( self::HTACCESS === $type && ! $removing && ! self::supports_htaccess() ) {
 			return self::error( 'swph_no_htaccess', __( 'This server does not use .htaccess files. Copy the rules shown into your server configuration instead.', 'baltoro-secure-my-site' ) );
 		}
 		$path = self::path( $type );
+		if ( null !== $known && self::WP_CONFIG !== $type && basename( $known ) === ( self::HTACCESS === $type ? '.htaccess' : '.user.ini' ) ) {
+			$path = $known;
+		}
 		if ( null === $path ) {
 			return self::error( 'swph_no_file', __( 'The configuration file could not be found safely, so nothing was changed.', 'baltoro-secure-my-site' ) );
 		}
@@ -388,6 +418,13 @@ final class ConfigWriter {
 		if ( ! rename( $tmp, $path ) ) {
 			unlink( $tmp );
 			return $fail;
+		}
+		// Make PHP read the new wp-config.php on the next request. Without this, a
+		// server that caches compiled PHP (OPcache) can keep running the old file
+		// for seconds, or until restarted where timestamps aren't checked, and miss
+		// a new SWPH_GATE_KEY.
+		if ( function_exists( 'wp_opcache_invalidate' ) ) {
+			wp_opcache_invalidate( $path, true );
 		}
 		return true;
 	}

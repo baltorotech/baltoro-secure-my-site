@@ -1,6 +1,6 @@
 <?php
 /**
- * Security > Hardening: every hardening switch on one screen.
+ * Baltoro Security > Hardening: every hardening switch on one screen.
  *
  * @package SWPH
  */
@@ -44,14 +44,16 @@ final class HardeningPage {
 	 * @param string $label Label.
 	 * @param string $help  Description.
 	 * @param bool   $ok    Whether it can be used here.
+	 * @param string $topic Help page for this setting on baltorotech.com. Optional.
 	 */
-	private function toggle( string $key, string $label, string $help = '', bool $ok = true ): void {
+	private function toggle( string $key, string $label, string $help = '', bool $ok = true, string $topic = '' ): void {
 		printf(
-			'<label><input type="checkbox" name="swph[%1$s]" value="1" %2$s %3$s /> %4$s</label>',
+			'<label><input type="checkbox" name="swph[%1$s]" value="1" %2$s %3$s /> %4$s</label>%5$s',
 			esc_attr( $key ),
 			checked( (bool) Settings::get( $key, false ), true, false ),
 			disabled( $ok, false, false ),
-			esc_html( $label )
+			esc_html( $label ),
+			'' === $topic ? '' : ' ' . Help::icon( $topic, $label, '', 'hardening' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		);
 		if ( '' !== $help ) {
 			echo '<p class="description">' . esc_html( $help ) . '</p>';
@@ -64,9 +66,11 @@ final class HardeningPage {
 	 *
 	 * @param string $title Row heading.
 	 * @param string $id    Optional anchor.
+	 * @param string $topic Help page for this row on baltorotech.com. Optional.
 	 */
-	private function row( string $title, string $id = '' ): void {
-		echo '<tr' . ( '' === $id ? '' : ' id="' . esc_attr( $id ) . '"' ) . '><th scope="row">' . esc_html( $title ) . '</th><td><fieldset>';
+	private function row( string $title, string $id = '', string $topic = '' ): void {
+		$help = '' === $topic ? '' : ' ' . Help::icon( $topic, $title, '', 'hardening' );
+		echo '<tr' . ( '' === $id ? '' : ' id="' . esc_attr( $id ) . '"' ) . '><th scope="row">' . esc_html( $title ) . $help . '</th><td><fieldset><legend class="screen-reader-text">' . esc_html( $title ) . '</legend>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $help is escaped in Help::icon().
 	}
 
 	/**
@@ -83,18 +87,40 @@ final class HardeningPage {
 		if ( ! current_user_can( Page::capability() ) ) {
 			return;
 		}
-		$https = Config::https_ready();
+		$https  = Config::https_ready();
+		$server = Htaccess::available() ? __( 'Server rules (.htaccess)', 'baltoro-secure-my-site' ) : __( 'Server rules', 'baltoro-secure-my-site' );
 		echo '<div class="wrap swph"><h1>' . esc_html__( 'Hardening', 'baltoro-secure-my-site' ) . '</h1>';
 		Page::render_flash();
+		printf(
+			'<p class="swph-lede">%s <a href="%s">%s</a></p>',
+			esc_html__( 'Every protection the plugin adds, on one page. The dashboard shows which ones change your score.', 'baltoro-secure-my-site' ),
+			esc_url( Page::url( Page::SLUG ) ),
+			esc_html__( 'Back to the security score', 'baltoro-secure-my-site' )
+		);
+		$sections = array(
+			'swph-xmlrpc'    => __( 'XML-RPC', 'baltoro-secure-my-site' ),
+			'swph-usernames' => __( 'Usernames', 'baltoro-secure-my-site' ),
+			'swph-wp'        => __( 'WordPress settings', 'baltoro-secure-my-site' ),
+			'swph-htaccess'  => $server,
+			'swph-headers'   => __( 'Security headers', 'baltoro-secure-my-site' ),
+			'swph-accounts'  => __( 'Accounts', 'baltoro-secure-my-site' ),
+			'swph-login-url' => __( 'Custom login address', 'baltoro-secure-my-site' ),
+			'swph-core'      => __( 'Core file check', 'baltoro-secure-my-site' ),
+		);
+		echo '<nav aria-label="' . esc_attr__( 'Hardening sections', 'baltoro-secure-my-site' ) . '"><ul class="swph-jump">';
+		foreach ( $sections as $anchor => $label ) {
+			echo '<li><a href="#' . esc_attr( $anchor ) . '">' . esc_html( $label ) . '</a></li>';
+		}
+		echo '</ul></nav>';
 		if ( ! Settings::module_enabled( 'hardening' ) ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Hardening is switched off by SWPH_DISABLE_HARDENING in wp-config.php, so these settings have no effect.', 'baltoro-secure-my-site' ) . '</p></div>';
 		}
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-testid="swph-hardening-form">';
 		echo '<input type="hidden" name="action" value="swph_hardening" />';
 		wp_nonce_field( 'swph_hardening' );
 		echo '<table class="form-table" role="presentation">';
 
-		$this->row( __( 'XML-RPC', 'baltoro-secure-my-site' ) );
+		$this->row( __( 'XML-RPC', 'baltoro-secure-my-site' ), 'swph-xmlrpc', 'disable-xml-rpc' );
 		$choices = array(
 			'on'      => __( 'On (WordPress default)', 'baltoro-secure-my-site' ),
 			'limited' => __( 'Limited: block multicall, method lists and pingbacks. Jetpack and the WordPress app keep working.', 'baltoro-secure-my-site' ),
@@ -105,38 +131,41 @@ final class HardeningPage {
 		}
 		$this->end_row();
 
-		$this->row( __( 'Usernames', 'baltoro-secure-my-site' ) );
+		$this->row( __( 'Usernames', 'baltoro-secure-my-site' ), 'swph-usernames', 'hide-wordpress-usernames' );
 		$this->toggle( 'hide_rest_users', __( 'Hide the REST API user list from visitors', 'baltoro-secure-my-site' ) );
 		$this->toggle( 'block_author_scans', __( 'Block ?author= scans, author sitemaps and author names in embeds', 'baltoro-secure-my-site' ) );
 		$this->toggle( 'rest_login_only', __( 'Close the whole REST API to visitors who are not logged in', 'baltoro-secure-my-site' ), __( 'Stricter. Some themes and plugins need the REST API for visitors; contact forms, WooCommerce checkout, Jetpack and embeds stay open.', 'baltoro-secure-my-site' ) );
 		$this->end_row();
 
-		$this->row( __( 'Pingbacks', 'baltoro-secure-my-site' ) );
+		$this->row( __( 'Pingbacks', 'baltoro-secure-my-site' ), '', 'disable-pingbacks' );
 		$this->toggle( 'disable_pingbacks', __( 'Turn off pingbacks and trackbacks', 'baltoro-secure-my-site' ) );
 		$this->end_row();
 
-		$this->row( __( 'WordPress settings', 'baltoro-secure-my-site' ) );
-		$this->toggle( 'disable_file_editor', __( 'Turn off the theme and plugin file editor', 'baltoro-secure-my-site' ) );
-		$this->toggle( 'force_ssl_admin', __( 'Use HTTPS for logins and the admin area', 'baltoro-secure-my-site' ), $https ? '' : __( 'Your site addresses don\'t start with https:// yet, so this is not available.', 'baltoro-secure-my-site' ), $https );
+		$this->row( __( 'WordPress settings', 'baltoro-secure-my-site' ), 'swph-wp' );
+		$this->toggle( 'disable_file_editor', __( 'Turn off the theme and plugin file editor', 'baltoro-secure-my-site' ), '', true, 'disable-file-editor' );
+		$this->toggle( 'force_ssl_admin', __( 'Use HTTPS for logins and the admin area', 'baltoro-secure-my-site' ), $https ? '' : __( 'Your site addresses don\'t start with https:// yet, so this is not available.', 'baltoro-secure-my-site' ), $https, 'force-https-admin' );
 		$debug_on = Config::debug_block_present();
-		printf( '<label><input type="checkbox" name="swph[hide_errors]" value="1" %s /> %s</label>', checked( $debug_on, true, false ), esc_html__( 'Hide PHP errors from visitors (adds WP_DEBUG_DISPLAY false to wp-config.php)', 'baltoro-secure-my-site' ) );
+		printf( '<label><input type="checkbox" name="swph[hide_errors]" value="1" %s /> %s</label> %s', checked( $debug_on, true, false ), esc_html__( 'Hide PHP errors from visitors (adds WP_DEBUG_DISPLAY false to wp-config.php)', 'baltoro-secure-my-site' ), Help::icon( 'hide-php-errors', __( 'Hide PHP errors from visitors', 'baltoro-secure-my-site' ), '', 'hardening' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		echo '<p class="description">' . esc_html( Config::errors_shown() ? __( 'Errors can show on your pages right now.', 'baltoro-secure-my-site' ) : __( 'Errors are not shown on your pages right now.', 'baltoro-secure-my-site' ) ) . '</p>';
 		$this->end_row();
 
-		$this->row( __( 'Server rules (.htaccess)', 'baltoro-secure-my-site' ), 'swph-htaccess' );
+		$this->row( $server, 'swph-htaccess', 'htaccess-security-rules' );
 		if ( Htaccess::available() ) {
 			$active = Htaccess::active();
 			foreach ( Htaccess::labels() as $rule => $label ) {
 				printf( '<label><input type="checkbox" name="swph[htaccess][]" value="%1$s" %2$s /> %3$s</label><br />', esc_attr( $rule ), checked( in_array( $rule, $active, true ), true, false ), esc_html( $label ) );
 			}
 			echo '<p class="description">' . esc_html__( 'Saved in a marked block at the top of .htaccess. The site is checked after each change and the file is put back if it stops loading.', 'baltoro-secure-my-site' ) . '</p>';
+			if ( Htaccess::litespeed() ) {
+				echo '<p class="description">' . esc_html( Htaccess::restart_note() ) . '</p>';
+			}
 		} else {
-			echo '<p>' . esc_html__( 'This server does not use .htaccess files. If it runs nginx, your host can add rules like these:', 'baltoro-secure-my-site' ) . '</p>';
-			echo '<textarea class="large-text code" rows="7" readonly>' . esc_textarea( Htaccess::nginx() ) . '</textarea>';
+			echo '<p id="swph-nginx-help">' . esc_html__( 'This server does not use .htaccess files. If it runs nginx, your host can add rules like these:', 'baltoro-secure-my-site' ) . '</p>';
+			echo '<textarea class="large-text code" rows="7" readonly aria-labelledby="swph-nginx-help">' . esc_textarea( Htaccess::nginx() ) . '</textarea>';
 		}
 		$this->end_row();
 
-		$this->row( __( 'Security headers', 'baltoro-secure-my-site' ) );
+		$this->row( __( 'Security headers', 'baltoro-secure-my-site' ), 'swph-headers', 'security-headers' );
 		$this->toggle( 'header_nosniff', __( 'X-Content-Type-Options: nosniff', 'baltoro-secure-my-site' ) );
 		$this->toggle( 'header_referrer', __( 'Referrer-Policy: strict-origin-when-cross-origin', 'baltoro-secure-my-site' ) );
 		$this->toggle( 'header_frames', __( 'Stop other sites showing yours in a frame (X-Frame-Options and frame-ancestors)', 'baltoro-secure-my-site' ), __( 'Turn off if another site you own embeds this one.', 'baltoro-secure-my-site' ) );
@@ -146,25 +175,29 @@ final class HardeningPage {
 		$this->end_row();
 
 		$this->row( __( 'Accounts', 'baltoro-secure-my-site' ), 'swph-accounts' );
-		$this->toggle( 'lock_registration', __( 'Lock Membership and New User Default Role at their current values', 'baltoro-secure-my-site' ), __( 'Stops a plugin bug from opening sign-ups to new administrators. Unlock here before changing them under Settings > General.', 'baltoro-secure-my-site' ) );
-		echo '<p><strong>' . esc_html__( 'Application passwords', 'baltoro-secure-my-site' ) . '</strong></p>';
-		$modes = array(
+		$this->toggle( 'lock_registration', __( 'Lock Membership and New User Default Role at their current values', 'baltoro-secure-my-site' ), __( 'Stops a plugin bug from opening sign-ups to new administrators. Unlock here before changing them under Settings > General.', 'baltoro-secure-my-site' ), true, 'lock-registration-settings' );
+		echo '<fieldset><legend><strong>' . esc_html__( 'Application passwords', 'baltoro-secure-my-site' ) . '</strong> ' . Help::icon( 'application-passwords', __( 'Application passwords', 'baltoro-secure-my-site' ), '', 'hardening' ) . '</legend>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
+		$modes   = array(
 			'all'   => __( 'Every account (WordPress default)', 'baltoro-secure-my-site' ),
 			'roles' => __( 'Only these roles:', 'baltoro-secure-my-site' ),
 			'off'   => __( 'Off for everyone', 'baltoro-secure-my-site' ),
 		);
+		$allowed = (array) Settings::get( 'app_passwords_roles', array() );
 		foreach ( $modes as $value => $label ) {
 			printf( '<label><input type="radio" name="swph[app_passwords]" value="%1$s" %2$s /> %3$s</label><br />', esc_attr( $value ), checked( Accounts::app_password_mode(), $value, false ), esc_html( $label ) );
+			if ( 'roles' === $value ) {
+				// The roles sit under the choice they belong to.
+				echo '<fieldset class="swph-subopts"><legend class="screen-reader-text">' . esc_html__( 'Roles that may use application passwords', 'baltoro-secure-my-site' ) . '</legend>';
+				foreach ( wp_roles()->get_names() as $role => $name ) {
+					printf( '<label><input type="checkbox" name="swph[app_passwords_roles][]" value="%1$s" %2$s /> %3$s</label>', esc_attr( $role ), checked( in_array( $role, $allowed, true ), true, false ), esc_html( translate_user_role( $name ) ) );
+				}
+				echo '</fieldset>';
+			}
 		}
-		$allowed = (array) Settings::get( 'app_passwords_roles', array() );
-		echo '<p style="margin-left:2em">';
-		foreach ( wp_roles()->get_names() as $role => $name ) {
-			printf( '<label><input type="checkbox" name="swph[app_passwords_roles][]" value="%1$s" %2$s /> %3$s</label> ', esc_attr( $role ), checked( in_array( $role, $allowed, true ), true, false ), esc_html( translate_user_role( $name ) ) );
-		}
-		echo '</p>';
+		echo '</fieldset>';
 		$this->end_row();
 
-		$this->row( __( 'Custom login address', 'baltoro-secure-my-site' ), 'swph-login-url' );
+		$this->row( __( 'Custom login address', 'baltoro-secure-my-site' ), 'swph-login-url', 'custom-login-url' );
 		if ( is_multisite() ) {
 			echo '<p>' . esc_html__( 'Not available on multisite networks yet.', 'baltoro-secure-my-site' ) . '</p>';
 		} else {
@@ -179,12 +212,12 @@ final class HardeningPage {
 		}
 		$this->end_row();
 
-		$this->row( __( 'Core file check', 'baltoro-secure-my-site' ), 'swph-core' );
+		$this->row( __( 'Core file check', 'baltoro-secure-my-site' ), 'swph-core', 'wordpress-core-file-check' );
 		$this->toggle( 'core_scan_daily', __( 'Check core files against WordPress.org once a day', 'baltoro-secure-my-site' ), __( 'Sends your WordPress version and language to api.wordpress.org, the same service WordPress uses for updates. Like every WordPress request, it also carries your site address.', 'baltoro-secure-my-site' ) );
 		$this->end_row();
 
 		echo '</table>';
-		submit_button( __( 'Save changes', 'baltoro-secure-my-site' ) );
+		submit_button( __( 'Save changes', 'baltoro-secure-my-site' ), 'primary', 'submit', true, array( 'data-testid' => 'swph-hardening-save' ) );
 		echo '</form>';
 
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';

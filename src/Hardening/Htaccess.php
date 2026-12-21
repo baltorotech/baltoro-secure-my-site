@@ -36,6 +36,16 @@ final class Htaccess {
 	const PHP_TYPES = 'php[0-9]?|phtml|phar|pht|phps';
 
 	/**
+	 * File names that are never served (regex alternatives).
+	 */
+	const SENSITIVE = 'wp-config\\.php|wp-config-sample\\.php|\\.htaccess|\\.htpasswd|readme\\.html|license\\.txt|php\\.ini|\\.user\\.ini|debug\\.log|error_log';
+
+	/**
+	 * Endings of backups, dumps and logs that are never served (regex alternatives).
+	 */
+	const EXPOSED = '\\.(sql|sql\\.gz|sql\\.zip|bak|backup|old|orig|save|swp|swo|log|dist)|~';
+
+	/**
 	 * Human labels for each rule.
 	 *
 	 * @return array<string,string>
@@ -105,13 +115,16 @@ final class Htaccess {
 					. 'RewriteRule ^' . $base . "wp-includes/js/tinymce/langs/.+\\.php - [F,L]\n"
 					. 'RewriteRule ^' . $base . "wp-includes/theme-compat/ - [F,L]\n</IfModule>";
 			case 'sensitive_files':
-				$install = null === $includes ? '' : "\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule ^" . self::pattern( $includes ) . "wp-admin/install\\.php$ - [NC,F,L]\n</IfModule>";
-				return "<FilesMatch \"^(?i:wp-config\\.php|wp-config-sample\\.php|\\.htaccess|\\.htpasswd|readme\\.html|license\\.txt|php\\.ini|\\.user\\.ini|debug\\.log|error_log)$\">\n" . $deny . "\n</FilesMatch>" . $install;
+				$install = null === $includes ? '' : 'RewriteRule ^' . self::pattern( $includes ) . "wp-admin/install\\.php$ - [NC,F,L]\n";
+				// FilesMatch for Apache, and the same as a rewrite rule, which is all
+				// OpenLiteSpeed reads from .htaccess.
+				return '<FilesMatch "^(?i:' . self::SENSITIVE . ")$\">\n" . $deny . "\n</FilesMatch>\n"
+					. "<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule (^|/)(?:" . self::SENSITIVE . ")$ - [NC,F,L]\n" . $install . '</IfModule>';
 			case 'no_listing':
 				return 'Options -Indexes';
 			case 'exposed_files':
-				return "<FilesMatch \"(?i:\\.(sql|sql\\.gz|sql\\.zip|bak|backup|old|orig|save|swp|swo|log|dist)|~)$\">\n" . $deny . "\n</FilesMatch>\n"
-					. "<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule (^|/)\\.(?!well-known(/|$)) - [F,L]\nRewriteRule (^|/)(composer\\.(json|lock)|package(-lock)?\\.json|wp-cli\\.yml)$ - [NC,F,L]\n</IfModule>";
+				return '<FilesMatch "(?i:' . self::EXPOSED . ")$\">\n" . $deny . "\n</FilesMatch>\n"
+					. "<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule (^|/)\\.(?!well-known(/|$)) - [F,L]\nRewriteRule (^|/)(composer\\.(json|lock)|package(-lock)?\\.json|wp-cli\\.yml)$ - [NC,F,L]\nRewriteRule (?:" . self::EXPOSED . ")$ - [NC,F,L]\n</IfModule>";
 		}
 		return '';
 	}
@@ -225,6 +238,22 @@ final class Htaccess {
 	 */
 	public static function enable( string $rule ) {
 		return self::apply( array_merge( self::active(), array( $rule ) ) );
+	}
+
+	/**
+	 * Whether the server is LiteSpeed. OpenLiteSpeed only reads .htaccess when it
+	 * starts, so changes there need a restart before they apply.
+	 */
+	public static function litespeed(): bool {
+		$software = isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '';
+		return false !== stripos( $software, 'litespeed' );
+	}
+
+	/**
+	 * Note shown next to the rules on LiteSpeed servers.
+	 */
+	public static function restart_note(): string {
+		return __( 'On OpenLiteSpeed, changes to these rules apply after the web server restarts. Restart it, or ask your host to. If the site doesn\'t load after the restart, delete the lines between "BEGIN SWPH hardening" and "END SWPH hardening" in .htaccess. LiteSpeed Enterprise applies changes straight away.', 'baltoro-secure-my-site' );
 	}
 
 	/**

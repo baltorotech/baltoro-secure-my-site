@@ -66,9 +66,11 @@ final class Settings {
 	public static function all(): array {
 		if ( null === self::$cache ) {
 			$stored      = self::is_network() ? get_site_option( self::OPTION, array() ) : get_option( self::OPTION, array() );
-			self::$cache = array_merge( self::defaults(), is_array( $stored ) ? $stored : array() );
+			self::$cache = is_array( $stored ) ? $stored : array();
 		}
-		return self::$cache;
+		// Defaults are merged on every read, not cached: modules add theirs while
+		// they register, and an early read must not hide the ones added later.
+		return array_merge( self::defaults(), self::$cache );
 	}
 
 	/**

@@ -29,6 +29,8 @@ final class Fixes {
 		$https    = Config::https_ready();
 		$htaccess = Htaccess::available();
 		$fixes    = array(
+			'firewall_on'         => array( __( 'Turn on the firewall: block SQL injection, script injection and file probes', 'baltoro-secure-my-site' ), true, \SWPH\Settings::module_enabled( 'firewall' ), false ),
+			'malware_weekly'      => array( __( 'Scan your files for malware every week, starting now', 'baltoro-secure-my-site' ), true, \SWPH\Malware\Scan::visible(), false ),
 			'xmlrpc_limited'      => array( __( 'Limit XML-RPC: block multicall and pingbacks, keep apps like Jetpack working', 'baltoro-secure-my-site' ), true, true, false ),
 			'xmlrpc_off'          => array( __( 'Turn off XML-RPC completely', 'baltoro-secure-my-site' ), false, true, false ),
 			'hide_rest_users'     => array( __( 'Hide the user list in the REST API from visitors', 'baltoro-secure-my-site' ), true, true, false ),
@@ -44,6 +46,8 @@ final class Fixes {
 			'header_hsts'         => array( __( 'Tell browsers to always use HTTPS (HSTS, one year)', 'baltoro-secure-my-site' ), false, $https, false ),
 			'mu_review'           => array( __( 'Mark the current must-use plugins and drop-ins as reviewed', 'baltoro-secure-my-site' ), false, true, false ),
 			'core_scan'           => array( __( 'Check core files against WordPress.org now', 'baltoro-secure-my-site' ), false, true, false ),
+			// Never ticked for the admin: updating a plugin is their call.
+			'auto_update_self'    => array( __( 'Keep Baltoro Secure My Site updated automatically', 'baltoro-secure-my-site' ), false, AutoUpdates::allowed() && AutoUpdates::can_change(), false ),
 		);
 		foreach ( Htaccess::labels() as $rule => $label ) {
 			$fixes[ 'htaccess_' . $rule ] = array( $label, true, $htaccess, true );
@@ -75,10 +79,25 @@ final class Fixes {
 			return Htaccess::enable( substr( $id, 9 ) );
 		}
 		switch ( $id ) {
+			case 'auto_update_self':
+				AutoUpdates::set( true );
+				return true;
 			case 'xmlrpc_limited':
 				if ( 'off' !== Exposure::xmlrpc_mode() ) {
 					Settings::set( 'xmlrpc_mode', 'limited' );
 				}
+				return true;
+			case 'malware_weekly':
+				if ( ! \SWPH\Malware\Scan::visible() ) {
+					return false;
+				}
+				Settings::set( 'malware_schedule', 'weekly' );
+				if ( 'running' !== ( \SWPH\Malware\Scan::state()['status'] ?? '' ) ) {
+					\SWPH\Malware\Scan::start( 'manual' );
+				}
+				return true;
+			case 'firewall_on':
+				Settings::set( 'firewall_mode', 'on' );
 				return true;
 			case 'xmlrpc_off':
 				Settings::set( 'xmlrpc_mode', 'off' );
