@@ -28,6 +28,12 @@ final class Brand {
 	const COMPANY = 'BaltoroTech';
 
 	/**
+	 * Protections the free plugin ships: the numbered list in HARDENING.md.
+	 * A unit test keeps this, the readme and the plugin header in step.
+	 */
+	const PROTECTIONS = 82;
+
+	/**
 	 * Sidebar menu icon: the shield and padlock in one colour. WordPress
 	 * recolours it to match the admin colour scheme. Source: the plugin icon
 	 * in .wordpress-org/icon.svg, flattened to filled shapes.
@@ -129,6 +135,8 @@ final class Brand {
 		);
 		/* translators: %s: company name, BaltoroTech. */
 		echo '<span class="swph-masthead__by">' . esc_html( sprintf( __( 'by %s', 'baltoro-secure-my-site' ), self::COMPANY ) ) . '</span>';
+		/* translators: %d: number of protections in the free plugin. */
+		echo '<span class="swph-masthead__count" data-testid="swph-protections">' . esc_html( sprintf( __( '%d protections, all free', 'baltoro-secure-my-site' ), self::PROTECTIONS ) ) . '</span>';
 		/* translators: %s: plugin version number. */
 		echo '<span class="swph-masthead__version">' . esc_html( sprintf( __( 'Version %s', 'baltoro-secure-my-site' ), SWPH_VERSION ) ) . '</span>';
 		echo '</div>';

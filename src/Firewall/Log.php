@@ -22,6 +22,10 @@ defined( 'ABSPATH' ) || exit;
  * flood none after the first 30 in a minute, so an attacker can't turn the
  * firewall into a database load. Day totals are therefore a lower bound
  * on sites without a persistent object cache.
+ *
+ * For the dashboard widget it also keeps, for the last 7 days only, blocks
+ * per rule, the IPs that were blocked most (at most 20 a day) and login
+ * lockouts per day. These ride on the same single write.
  */
 final class Log {
 
@@ -30,6 +34,17 @@ final class Log {
 	const DAYS     = 30;
 	const PER_MIN  = 30;
 	const MAX_PATH = 200;
+
+	/**
+	 * Days of per-rule, per-IP and lockout counts kept for the widget.
+	 */
+	const DETAIL_DAYS = 7;
+
+	/**
+	 * Most IPs counted per day. Most rules counted per day.
+	 */
+	const DAY_IPS   = 20;
+	const DAY_RULES = 60;
 
 	/**
 	 * Record one request.
@@ -72,6 +87,12 @@ final class Log {
 			ksort( $log['days'] );
 			$log['days'] = array_slice( $log['days'], -self::DAYS, null, true );
 		}
+		if ( $blocked ) {
+			$log['rules'][ $day ] = self::bump( (array) ( $log['rules'][ $day ] ?? array() ), self::clean( $hit['rule'], 64 ), self::DAY_RULES );
+			$log['ips'][ $day ]   = self::bump( (array) ( $log['ips'][ $day ] ?? array() ), self::clean( $ip, 45 ), self::DAY_IPS );
+			$log['rules']         = self::recent( $log['rules'], $now );
+			$log['ips']           = self::recent( $log['ips'], $now );
+		}
 
 		array_unshift(
 			$log['entries'],
@@ -90,17 +111,103 @@ final class Log {
 	}
 
 	/**
-	 * The log: entries (newest first) and days (date => blocks).
+	 * Count a login lockout for the widget. Hooked to swph_lockout, which
+	 * fires at most once per lockout, so this is one write per lockout.
+	 */
+	public static function lockout(): void {
+		$now = time();
+		$log = self::get();
+		// Like the firewall's own writes, at most 30 a minute, so a botnet
+		// spread over many IPs can't turn lockouts into a database load.
+		$minute = (string) intdiv( $now, 60 );
+		$seen   = (int) ( $log['lock_minute'][ $minute ] ?? 0 );
+		if ( $seen >= self::PER_MIN ) {
+			return;
+		}
+		$log['lock_minute']   = array( $minute => $seen + 1 );
+		$day                  = gmdate( 'Y-m-d', $now );
+		$log['locks'][ $day ] = (int) ( $log['locks'][ $day ] ?? 0 ) + 1;
+		$log['locks']         = self::recent( $log['locks'], $now );
+		self::put( $log );
+	}
+
+	/**
+	 * The log: entries (newest first), days (date => blocks), and for the last
+	 * 7 days rules (date => rule => blocks), ips (date => IP => blocks) and
+	 * locks (date => lockouts).
 	 *
-	 * @return array{entries:array<int,array<string,mixed>>,days:array<string,int>}
+	 * @return array{entries:array<int,array<string,mixed>>,days:array<string,int>,rules:array<string,array<string,int>>,ips:array<string,array<string,int>>,locks:array<string,int>,lock_minute:array<string,int>}
 	 */
 	public static function get(): array {
 		$log = Settings::is_network() ? get_site_option( self::OPTION, array() ) : get_option( self::OPTION, array() );
 		$log = is_array( $log ) ? $log : array();
 		return array(
-			'entries' => array_values( array_filter( (array) ( $log['entries'] ?? array() ), 'is_array' ) ),
-			'days'    => array_map( 'intval', (array) ( $log['days'] ?? array() ) ),
+			'entries'     => array_values( array_filter( (array) ( $log['entries'] ?? array() ), 'is_array' ) ),
+			'days'        => array_map( 'intval', (array) ( $log['days'] ?? array() ) ),
+			'rules'       => self::counts( $log['rules'] ?? array() ),
+			'ips'         => self::counts( $log['ips'] ?? array() ),
+			'locks'       => array_map( 'intval', (array) ( $log['locks'] ?? array() ) ),
+			'lock_minute' => array_map( 'intval', (array) ( $log['lock_minute'] ?? array() ) ),
 		);
+	}
+
+	/**
+	 * Add one to a key in a capped day of counts. When the day is full, a new
+	 * key may only take the place of the oldest key seen just once, and starts
+	 * at one; if every key was seen more than once, it isn't counted. Counts
+	 * shown are therefore never more than the real ones, and a steady
+	 * attacker keeps its place among a crowd of one-off visitors.
+	 *
+	 * @param array<string,int> $counts Key => count.
+	 * @param string            $key    Key.
+	 * @param int               $cap    Most keys.
+	 * @return array<string,int>
+	 */
+	public static function bump( array $counts, string $key, int $cap ): array {
+		if ( isset( $counts[ $key ] ) || count( $counts ) < $cap ) {
+			$counts[ $key ] = (int) ( $counts[ $key ] ?? 0 ) + 1;
+			return $counts;
+		}
+		$once = array_search( 1, $counts, true );
+		if ( false !== $once ) {
+			unset( $counts[ $once ] );
+			$counts[ $key ] = 1;
+		}
+		return $counts;
+	}
+
+	/**
+	 * Keep only the days of the last week.
+	 *
+	 * @param array<string,mixed> $days Date => anything.
+	 * @param int                 $now  Unix time.
+	 * @return array<string,mixed>
+	 */
+	private static function recent( array $days, int $now ): array {
+		$from = gmdate( 'Y-m-d', $now - ( self::DETAIL_DAYS - 1 ) * 86400 );
+		return array_filter(
+			$days,
+			static function ( $day ) use ( $from ) {
+				return (string) $day >= $from;
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+	}
+
+	/**
+	 * Read stored date => key => count maps.
+	 *
+	 * @param mixed $days Stored value.
+	 * @return array<string,array<string,int>>
+	 */
+	private static function counts( $days ): array {
+		$out = array();
+		foreach ( (array) $days as $day => $counts ) {
+			if ( is_array( $counts ) ) {
+				$out[ (string) $day ] = array_map( 'intval', $counts );
+			}
+		}
+		return $out;
 	}
 
 	/**

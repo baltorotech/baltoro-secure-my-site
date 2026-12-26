@@ -4,15 +4,17 @@ Tags: security, firewall, malware scanner, 2fa, limit login attempts
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Secure WordPress in minutes: a firewall, malware scan, two-factor login (2FA), login limits and your approval for every new admin.
+82 free protections: firewall, malware scan, two-factor login (2FA), login limits, hardening and your approval for every new admin.
 
 == Description ==
 
-Worried your WordPress site could get hacked? Most break-ins start with a guessed or stolen password, a known flaw in a plugin, or a weak setting the attacker can use, and end with a backdoor file or a new administrator account that the attacker controls. Baltoro Secure My Site blocks every step of that attack:
+**82 protections in one plugin, all free.** No locked features and no time limits. [See the full list](https://github.com/baltorotech/baltoro-secure-my-site/blob/main/HARDENING.md).
+
+Worried your WordPress site could get hacked? Most break-ins start with a stolen password, a plugin flaw or a weak setting, and end with a backdoor or a new admin account. Baltoro Secure My Site blocks every step:
 
 * **Blocks attacks with a firewall.** SQL injection, cross-site scripting, path traversal and attack tools are stopped before WordPress and your plugins see them. It never blocks administrators, and a watch-only mode lets you try it first.
 * **Scans for malware.** Finds backdoors, web shells, injected scripts and PHP hidden in uploads, on your own server, and tells you what to do. Nothing is changed or deleted for you.
@@ -24,113 +26,24 @@ Worried your WordPress site could get hacked? Most break-ins start with a guesse
 
 It takes about five minutes to set up, works with WooCommerce, and needs no account, no API key and no cloud service. Everything runs on your own site, with no tracking. New firewall rules and malware signatures, signed by BaltoroTech, are an optional download you switch on with one box.
 
-= Security score and one-click fixes =
+= What's included =
 
-* A score out of 100 on the Security dashboard, with every check explained in plain words.
-* A Security score widget on your WordPress dashboard: your score, the three things that matter most, when it was last checked, and a Recheck now button. Only admins see it, and each can hide it under Screen Options.
-* A Fix button next to anything the plugin can fix for you, and clear steps for anything it can't.
-* A one-step setup screen after you activate the plugin, with the safe settings ticked for you.
-* Nothing changes on its own after an update. You choose what to turn on.
+* **Security score and one-click fixes.** A score out of 100 with every check explained in plain words, a dashboard widget for admins, a Fix button for anything the plugin can mend, and a guided setup after you activate.
+* **Login protection.** Limits on failed logins across the login form, XML-RPC, the REST API and WooCommerce; lockouts that never trap you; trusted-proxy and allow-list support; an optional leaked-password check (only the first five characters of a password hash go to Have I Been Pwned, never the password); and an optional Cloudflare Turnstile CAPTCHA with your own free keys.
+* **Two-factor login.** Authenticator apps with the QR code drawn in your browser so the secret never leaves your site, email codes, backup codes, and 2FA required for administrators by default.
+* **Owner approval for new admins.** New admin accounts and role upgrades wait until you approve them with your authenticator app, covering every route including accounts written straight into the database. Each approval is signed with a key kept in wp-config.php.
+* **Hardening switches.** XML-RPC, the REST API user list, author scans, security headers, the file editor, application passwords, an optional custom login address and more — each with one click.
+* **Server rules (.htaccess).** Block PHP in uploads, protect sensitive files and turn off directory listings, with a safety check that restores your file if the site stops loading. On nginx the plugin shows the rules to give your host.
+* **Firewall.** 31 built-in rules that need no outside service, on from the start on new installs, with watch-only mode, a per-rule off switch and optional signed rule updates for connected sites.
+* **Malware scan.** Scans plugins, themes, uploads and your site's PHP for backdoors, web shells, obfuscated code and injected scripts, a few seconds at a time so it works on shared hosting, and never changes or deletes a file.
+* **Activity log.** Who logged in, and which accounts, roles, plugins, themes and security settings changed, kept for 30 days with filters and CSV export.
+* **Signs of tampering.** Finds admin accounts hidden from the Users screen, compares core files with the official WordPress.org checksums, and checks file permissions and unused plugins and themes.
 
-= Login protection =
-
-* Limits failed logins on every login path: the login form, XML-RPC, the REST API with application passwords, and WooCommerce.
-* Locks out an IP address after a few failures (IPv6 by network), with lockouts that double on each repeat, up to one day.
-* Locks an account after many failures from anywhere, but never on a browser you have logged in with before, so attackers can't lock you out.
-* Treats tries at common names like "admin" as extra suspicious.
-* Shows one generic message for any wrong username or password, and takes the same time either way.
-* Works behind Cloudflare or a load balancer once you list them as trusted proxies.
-* Allow list for your own IP addresses or ranges.
-
-= Two-factor login =
-
-* Authenticator apps (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden and others), with the QR code drawn in your browser so the secret never leaves your site.
-* Codes by email for people without an app, and 10 one-time backup codes for a lost phone.
-* Required for administrators by default, with a 7-day grace period. After that, admins who haven't set up an app get a code by email each time they log in.
-* Wrong codes count as failed logins, so the lockout rules apply to them too.
-* XML-RPC and the REST API refuse a password alone for two-factor accounts. Application passwords keep working.
-* Admins can reset two-factor for a user who lost their phone. Turning off your own app needs a current code.
-* Locked out? Add `define( 'SWPH_RECOVERY_MODE', true );` to wp-config.php to pause two-factor, then remove it once you're back in.
-
-= Owner approval for new admins =
-
-* Once you turn approvals on, any new account or role change with more than subscriber powers gets nothing until you, the site owner, approve it with your authenticator app.
-* Catches every route: the Users screen, plugins, the REST API, XML-RPC, and accounts written straight into the database.
-* Each approval is signed with a key kept in wp-config.php, so editing the database can't fake one. A later role change, or a password or email changed straight in the database, needs approving again.
-* If a plugin adds capabilities to a role, members keep their old powers and the new ones wait for your approval.
-* Only you can switch this plugin off or change your own account, so a stolen admin session can't take over.
-* Authenticator secrets are encrypted with the same key once approvals are on.
-* A small must-use plugin keeps the check running even if this plugin's files are tampered with.
-* Not available on multisite networks yet.
-* Subscribers and shop customers pass automatically. Open registration can't hand out admin roles.
-* You get an email when something is waiting. The email only links to the Approvals page; it can't approve anything by itself.
-
-= Hardening switches =
-
-* XML-RPC: limit it (no multicall, method lists or pingbacks, so Jetpack and the WordPress app keep working) or turn it off.
-* Hide the REST API user list from visitors, or close the whole REST API to visitors.
-* Block ?author= scans, author sitemaps and author names in embeds, so usernames stay private.
-* Turn off pingbacks and trackbacks.
-* Turn off the theme and plugin file editor, use HTTPS for logins and the admin area, and hide PHP errors from visitors.
-* Security headers: nosniff, Referrer-Policy, clickjacking protection, no X-Powered-By, and HSTS on HTTPS sites. Each one has its own switch.
-* Lock the sign-up settings, so a plugin bug can't open registration to new administrators.
-* Allow application passwords only for the roles you choose, or turn them off.
-* Optional custom login address. It is off by default and labelled as obscurity, so it adds no points to your score.
-
-= Server rules (.htaccess) =
-
-* Block PHP files in uploads and direct access to wp-includes.
-* Protect wp-config.php, .htaccess, readme.html, license.txt and install.php.
-* Turn off folder listings, and block backups, logs, database dumps, .git and .env files.
-* Rules go in one marked block. The plugin checks your site still loads after each change, and puts the old file back if it doesn't. Switching the plugin off takes the rules out, and switching it back on restores them.
-* On nginx, the plugin shows rules you can give your host.
-
-= Firewall =
-
-* Checks every request before WordPress and your other plugins act on it, and blocks SQL injection, cross-site scripting, path traversal, PHP code injection, Log4Shell and Shellshock probes, known attack tools and probes for config and backup files.
-* 15 built-in rules that need no outside service. They check visitors and accounts that can't write posts, such as subscribers and shop customers, so editors are never blocked for writing about code, and administrators are never checked at all. Password fields are never read.
-* Watch-only mode lists what would be blocked without blocking it, so you can try it on a busy shop first.
-* Every rule has its own off switch, and each blocked request is listed with a button to turn its rule off. The matched text is never stored.
-* Optional rule updates for connected sites: connect your site (free) and tick one box to get new rules for specific plugin and theme flaws, signed by BaltoroTech. Rules for flaws that are being attacked right now are sent at once. A new rule only watches for its first 7 days unless its flaw is under attack.
-* Optional extended protection: one switch makes PHP run the firewall before WordPress starts (through `auto_prepend_file`, set in .htaccess or .user.ini), so it also guards PHP files that never load WordPress, such as old scripts left in a plugin folder. Where the plugin can't set it, the page shows the one line to add or send to your host. Switching it off, or deactivating the plugin, takes it out again.
-* Addresses you list, such as an uptime monitor, are never checked. `define( 'SWPH_DISABLE_FIREWALL', true );` in wp-config.php switches the firewall off, and `SWPH_DISABLE_REMOTE_RULES` switches off only the downloaded rules.
-
-= Malware scan =
-
-* Reads your plugins, themes, uploads and the PHP files in your site's main folder, and looks for backdoors, web shells, obfuscated code, PHP hidden in uploads or images, and injected scripts.
-* 11 built-in signatures plus a check for PHP files in uploads. It runs on your own server, a few seconds at a time, so it works on cheap shared hosting, and it never changes or deletes a file.
-* Each suspicious file is listed with the line that matched and what to do next. Mark a file as safe and it stays quiet until its content changes.
-* Scan when you press the button, or every week or every day. A scheduled scan emails the site owner when it finds something new.
-* Rule updates (see Firewall) also bring new signatures.
-* On multisite, only super admins can run the scan or see what it found. `define( 'SWPH_DISABLE_MALWARE', true );` in wp-config.php switches the scan off.
-
-= Signs of tampering =
-
-* Finds administrator accounts that are hidden from the Users screen, a common sign of a hacked site.
-* Lists must-use plugins and drop-ins, and flags any new or changed file after you review them.
-* Compares WordPress core files with the official checksums from WordPress.org when you press the button, or daily if you turn that on.
-* Checks file permissions, and points out unused plugins and themes.
-
-= Settings =
-
-* Security: your score, the checks, and one-click fixes.
-* Baltoro Security > Hardening: every hardening switch on one screen.
-* Baltoro Security > Approvals: turn on approvals and review accounts waiting for you.
-* Baltoro Security > Email & push alerts: turn on browser alerts for urgent security events, one browser at a time.
-* Baltoro Security > Settings: tell the plugin about Cloudflare or another proxy, list your own addresses so they are never locked out, and choose whether the plugin updates itself (off until you tick it).
-* Baltoro Security > Pro: what the optional Pro add-on adds.
-* Your profile: set up an authenticator app, email codes and backup codes.
+Everything else is optional and off until you choose it, and nothing changes on its own after an update.
 
 = Need more? =
 
-Baltoro Secure My Site Pro is an optional paid add-on that watches your site for you:
-
-* Alerts in Slack or any webhook for the security events you choose.
-* Sudo mode: your password and 2FA code asked again before risky changes, plus trusted devices.
-* A full year of activity history you can export.
-* Safe SVG uploads.
-
-Everything in this free plugin stays free, with no limits or time-outs. [See Pro](https://baltorotech.com/plugins/baltoro-secure-my-site-pro/)
+Baltoro Secure My Site Pro is an optional paid add-on that watches your site for you: alerts in Slack or any webhook, sudo mode with trusted devices, a full year of exportable activity history, and safe SVG uploads. All 82 protections in this free plugin stay free, with no limits or time-outs. [See Pro](https://baltorotech.com/plugins/baltoro-secure-my-site-pro/)
 
 == Installation ==
 
@@ -148,7 +61,7 @@ Install it, set up an authenticator app on your profile, and turn on approvals u
 
 = I use Wordfence. Can I switch, or run both? =
 
-Both can run on the same site, but two firewalls and two login checks only add work and can ask for two codes at login, so most people pick one. To switch: install this plugin and run its setup, set its firewall to watch-only for a few days and check Baltoro Security > Firewall for anything you expected to get through, then switch it to Block attacks and deactivate Wordfence. Two-factor settings don't carry over, so set up your authenticator app again on your profile before you deactivate Wordfence's login security. If Wordfence's extended protection is on, remove it in Wordfence's firewall settings before you turn on this plugin's; this plugin never replaces another plugin's.
+Both can run on the same site, but two firewalls and two login checks only add work and can ask for two codes at login, so most people pick one. To switch: install this plugin and run its setup, set its firewall (on from the start on new installs) to watch-only for a few days and check Baltoro Security > Firewall for anything you expected to get through, then switch it to Block attacks and deactivate Wordfence. Two-factor settings don't carry over, so set up your authenticator app again on your profile before you deactivate Wordfence's login security. If Wordfence's extended protection is on, remove it in Wordfence's firewall settings before you turn on this plugin's; this plugin never replaces another plugin's.
 
 = What is the baltoro-firewall.php file next to my .htaccess? =
 
@@ -172,6 +85,10 @@ No. There is nothing to sign up for. The plugin works entirely on your own site.
 
 Add `define( 'SWPH_RECOVERY_MODE', true );` to wp-config.php. That pauses lockouts, two-factor, approvals, the hardening switches and the custom login address, so you can log in and fix things. Remove the line when you're done.
 
+= The CAPTCHA won't let me log in =
+
+Use the browser you last logged in to that account with: it doesn't need the CAPTCHA. Otherwise add `define( 'SWPH_DISABLE_CAPTCHA', true );` to wp-config.php, log in, and check the keys under Baltoro Security > Settings. If your server can't reach Cloudflare, or Cloudflare stops accepting your secret key, forms work without the CAPTCHA and the dashboard shows a notice. If only the visitor's browser can't load it, or you deleted the widget in Cloudflare, the form stays closed to them.
+
 = I forgot my custom login address =
 
 Add `define( 'SWPH_DISABLE_LOGINURL', true );` to wp-config.php, log in at wp-login.php, and check the address under Baltoro Security > Hardening. You also got it by email when you set it.
@@ -194,7 +111,11 @@ No. Login limits do not cover sign-ins through Jetpack SSO or other services tha
 
 = Does it work on multisite? =
 
-Login protection and two-factor login do. Owner approvals are not available on multisite yet.
+Login protection and two-factor login do. Activate the plugin for the whole network: one login works on every site of a network, so two-factor can only be required everywhere if the plugin runs everywhere. Someone who must use two-factor on one site is then asked for a code on whichever site they log in. Owner approvals are not available on multisite yet.
+
+= I'm a web host. Can I set it up on many sites? =
+
+Yes, with WP-CLI. Run `wp baltoro setup` as the user who owns the site's files. It turns on the firewall, a weekly malware scan and the hardening switches that are safe for any site, loads the home page and login page before and after, and puts everything back if one stops working. It skips multisite networks, sites with another security plugin and sites where someone has already set this plugin up, and it sends nothing about the site to anyone. `wp baltoro undo` reverses it. Add `--dry-run` to see what it would do.
 
 = What does it change in my files? =
 
@@ -211,7 +132,7 @@ Every other switch works without touching files. Deleting the plugin removes all
 Nothing, unless you press Allow & Continue on the "Never miss a security threat" screen. Skip it and nothing is sent, ever; the plugin works the same. If you allow it:
 
 * **connect.baltorotech.com** (BaltoroTech, run on Cloudflare) gets your name and email address as you entered them; the site address and title; WordPress and PHP versions (major.minor); the plugin version and whether Pro is active; the site language; whether it is a multisite network; the web server type (Apache, nginx, LiteSpeed or other); your security score and which protections are on; and, unless you switch it off, the names, slugs and versions of your installed plugins and themes. The same details (without your name and email, unless you changed them) are sent once a week, and a short note when the plugin is deactivated, reactivated or deleted. Never your users, other email addresses, visitors' IP addresses, passwords or settings values.
-* **rules.baltorotech.com** (BaltoroTech, run on Cloudflare) serves the signed firewall rules and malware signatures when Rule updates are on. Each download carries your site's key (site ID and a signature), so only connected sites get the feed; nothing else about the site is sent with it.
+* **rules.baltorotech.com** (BaltoroTech, run on Cloudflare) serves the signed firewall rules and malware signatures when Rule updates are on. Each download carries your site's key (site ID and a signature), so only connected sites get the feed; nothing else about the site is sent with it. The signed list of known plugin and theme flaws comes the same way when you turn on alerts on Baltoro Security > Vulnerabilities; it is compared on your own site.
 * **Amazon SES**, our email provider, delivers the alert and confirmation emails BaltoroTech sends to the address you entered.
 * **Browser push services** (such as Google, Mozilla or Apple, depending on your browser) deliver browser alerts, only if you turn push alerts on.
 
@@ -219,7 +140,7 @@ Your email address is used for security alerts about this site. It gets our news
 
 = Does it contact any outside service? =
 
-Only if you ask it to. If you connect your site (see "What does Connect share?"), it sends its details to connect.baltorotech.com when you press Allow & Continue and then once a week. The core file check asks api.wordpress.org, the service WordPress itself uses for updates, for the official file checksums. It sends your WordPress version and language (and, like every request WordPress makes, your site address in the user agent), and runs only when you press the button or turn on the daily check. It downloads signed firewall rules and malware signatures from rules.baltorotech.com only if your site is connected and you tick Rule updates on Baltoro Security > Firewall. The built-in firewall rules and malware signatures work without either. It also sends a support request to BaltoroTech when you press Send on Baltoro Security > Get help (see below). If you turn on browser alerts, urgent alerts go encrypted to your browser maker's push service (see below). Two-factor QR codes are drawn in your browser. The plugin sends emails from your own site: login codes, your new login address if you set one, notices to the site owner when an account is waiting for approval, an email to the site owner when a scheduled malware scan finds something new, and, if your site is connected, the security alerts you choose. Alert emails go through BaltoroTech only when your own site's email fails or did not deliver the confirmation code (see "Can I get security alerts by email?").
+Only if you ask it to. If you connect your site (see "What does Connect share?"), it sends its details to connect.baltorotech.com when you press Allow & Continue and then once a week. The core file check asks api.wordpress.org, the service WordPress itself uses for updates, for the official file checksums. It sends your WordPress version and language (and, like every request WordPress makes, your site address in the user agent), and runs only when you press the button or turn on the daily check. The Check for updates link on the Plugins screen runs WordPress's own plugin update check when you press it. It downloads signed firewall rules and malware signatures from rules.baltorotech.com only if your site is connected and you tick Rule updates on Baltoro Security > Firewall, and the list of known plugin and theme flaws only if you turn on alerts on Baltoro Security > Vulnerabilities. The built-in firewall rules and malware signatures work without either. It also sends a support request to BaltoroTech when you press Send on Baltoro Security > Get help (see below). If you turn on browser alerts, urgent alerts go encrypted to your browser maker's push service (see below). If you turn on the CAPTCHA, the forms you choose use Cloudflare Turnstile (see below). Two-factor QR codes are drawn in your browser. The plugin sends emails from your own site: login codes, your new login address if you set one, notices to the site owner when an account is waiting for approval, an email to the site owner when a scheduled malware scan finds something new, and, if your site is connected, the security alerts you choose. Alert emails go through BaltoroTech only when your own site's email fails or did not deliver the confirmation code (see "Can I get security alerts by email?").
 
 = Can I get security alerts by email? =
 
@@ -239,7 +160,7 @@ Yes, an optional add-on for people who want alerts, a longer history and extra p
 
 == Privacy ==
 
-The plugin stores, on your own site: hashed IP addresses and account IDs for counting failed logins (deleted after their time window), a browser cookie that marks devices you have logged in from, each user's two-factor settings, the last 100 requests the firewall blocked (time, IP address, path and rule, never the request's content), and the last malware scan's findings (file path, signature, matched line and a short excerpt). It sends no data anywhere else, except the WordPress version, language and site address sent to WordPress.org when you run the core file check, a support request when you send one, browser alerts you turn on, and, only if you press Allow & Continue on the Connect screen, the site details listed under "What does Connect share?" (see External services). For browser alerts it stores, per admin, the push address and keys of each browser you turned them on in.
+The plugin stores, on your own site: hashed IP addresses and account IDs for counting failed logins (deleted after their time window), a browser cookie that marks devices you have logged in from, each user's two-factor settings, whether an account's password was found in a data breach and when it was checked (if you turn that check on), the last 100 requests the firewall blocked (time, IP address, path and rule, never the request's content), for the dashboard widget a count per day of blocks by rule and by IP address (at most 20 addresses a day, kept for 7 days) and of login lockouts, the activity log (time, event, account, IP address and what changed, never passwords or setting values) for 30 days, or longer with Pro, and the last malware scan's findings (file path, signature, matched line and a short excerpt). It sends no data anywhere else, except the WordPress version, language and site address sent to WordPress.org when you run the core file check, WordPress's own plugin update check when you press Check for updates, five characters of a password hash if you turn on the leaked password check, a support request when you send one, browser alerts you turn on, the CAPTCHA's one-time answer sent to Cloudflare if you turn the CAPTCHA on, and, only if you press Allow & Continue on the Connect screen, the site details listed under "What does Connect share?" (see External services). For browser alerts it stores, per admin, the push address and keys of each browser you turned them on in.
 
 Connect is opt-in. Nothing is sent before you press Allow & Continue, and Skip is final. When connected, the site keeps its BaltoroTech site key and the name and email you entered in its own database. The plugin adds a suggested paragraph to Settings > Privacy listing every field it sends and every service it uses.
 
@@ -249,7 +170,15 @@ This plugin connects to these services only when you take the action described.
 
 **WordPress.org checksums API** (api.wordpress.org). Used by the core file check, when you press its button or turn on the daily check. Sends your WordPress version and language; WordPress adds your site address to the user agent. [Terms](https://wordpress.org/about/privacy/)
 
+**Cloudflare Turnstile** (challenges.cloudflare.com). Used only after you save your own Turnstile keys on Baltoro Security > Settings: on that page while you test the keys and, once the CAPTCHA is on, on the forms you chose (log in, register, lost password, comments). The visitor's browser loads Cloudflare's script, so Cloudflare sees their IP address, browser details and the page's address. When the form is sent, your site sends Cloudflare your secret key and the one-time answer from the browser, never the username, password, email, comment or your site address. Turn the CAPTCHA off or remove the keys to stop it. [Terms](https://www.cloudflare.com/terms/) and [Turnstile privacy policy](https://www.cloudflare.com/turnstile-privacy-policy/).
+
+**WordPress.org plugin update check** (api.wordpress.org). WordPress itself does this about twice a day. Pressing Check for updates in the plugin's row on the Plugins screen runs the same check at once, and sends what WordPress always sends: details of your installed plugins (including versions and which are active), installed translations, your languages, and your WordPress version and site address in the user agent. Other plugins that bring their own updater may check for their updates at the same time. [Terms](https://wordpress.org/about/privacy/)
+
+**Have I Been Pwned: Pwned Passwords** (api.pwnedpasswords.com, run on Cloudflare). Used only when you turn on "Refuse passwords that have leaked in a data breach" on Baltoro Security > Hardening, on the dashboard or during setup. When someone chooses a password, and when a person who can edit the site logs in (usually once every 30 days for the same password), the site sends the first 5 characters of the password's SHA-1 hash and compares the answer on your own server. The password, the full hash, the username and your site address are never sent; the service sees your server's IP address. Untick the box to stop it. [Privacy policy](https://haveibeenpwned.com/privacy) and [terms](https://haveibeenpwned.com/TermsOfUse).
+
 **BaltoroTech rule updates** (rules.baltorotech.com, run on Cloudflare). Used only when your site is connected (see BaltoroTech Connect) and you tick Rule updates on Baltoro Security > Firewall: the site then downloads one signed rules file twice a day, and when you press Check for new rules now. Each request carries the site ID and a signature made with your site's key, so BaltoroTech knows which connected site asked; no other details are sent, and the plugin replaces WordPress's usual user agent, so not your site address. Like any download, Cloudflare sees the site's IP address. Untick the box to stop it; downloaded rules stop running at once. If you disconnect, rules already downloaded keep working until the file's expiry date. [Privacy policy](https://baltorotech.com/privacy/) and [terms](https://baltorotech.com/terms/).
+
+**BaltoroTech list of known flaws** (rules.baltorotech.com, run on Cloudflare). Used only when your site is connected and you turn on alerts on Baltoro Security > Vulnerabilities: the site then downloads one signed list, the same for every site, once a day, a few minutes after you install a plugin or theme, and when you press Check now. The comparison with your plugins and themes happens on your site. Each request carries the site ID and a signature, as for rule updates, and does not say which plugins you have. Turn alerts off on the same page to stop it and delete the downloaded entries. [Privacy policy](https://baltorotech.com/privacy/) and [terms](https://baltorotech.com/terms/).
 
 **BaltoroTech Connect** (connect.baltorotech.com, run on Cloudflare). Used only after you press Allow & Continue on the Connect screen. Sends your name and email as entered, the site address and title, WordPress, PHP and plugin versions, whether Pro is active, site language, multisite, web server type, security score, which protections are on, and (unless switched off) installed plugins and themes with versions. Sent again once a week, with a short note when the plugin is deactivated, reactivated or deleted. Requests carry the site's key and the plugin's own user agent. BaltoroTech sends alert and confirmation emails through **Amazon SES**; push alerts, if you turn them on, go through your browser's push service. Disconnect on Baltoro Security > Settings deletes your details. [Privacy policy](https://baltorotech.com/privacy/) and [terms](https://baltorotech.com/terms/).
 
@@ -260,6 +189,8 @@ This plugin connects to these services only when you take the action described.
 == Credits ==
 
 * QR codes are drawn with qrcode-generator by Kazuhiko Arase, MIT license.
+* Some downloaded malware signatures are converted from [signature-base](https://github.com/Neo23x0/signature-base) by Florian Roth, Arnim Rupp and others, Detection Rule License 1.1, and [Linux Malware Detect](https://github.com/rfxn/linux-malware-detect) by R-fx Networks, GPL 2.0, [ClamAV](https://www.clamav.net/) by Cisco Talos, GPL 2.0, and [YARAify](https://yaraify.abuse.ch/) by its members, [CC0](https://creativecommons.org/publicdomain/zero/1.0/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each finding names its author.
+* The list of known flaws is made from the public [CVE List](https://www.cve.org), copyright The MITRE Corporation. CVE is a registered trademark of The MITRE Corporation. License: assets/cve-license.txt.
 
 == Screenshots ==
 
@@ -274,6 +205,33 @@ This plugin connects to these services only when you take the action described.
 9. Settings: visitor addresses behind Cloudflare or a proxy, and addresses that are never locked out.
 
 == Changelog ==
+
+= 1.3.1 =
+* Fixed: the Activate button shown right after installing the plugin now works. Before, it said "The plugin does not have a valid header", and the plugin had to be activated from the Plugins screen.
+* New: activity log. See who logged in and which accounts, roles, plugins, themes and security settings changed in the last 30 days, with filters and CSV export.
+* New: for web hosts, `wp baltoro setup` sets up a site from WP-CLI, tests it before and after, and can be undone.
+* New: the malware scan can use many more downloaded signatures, made from open sources and credited to their authors, on connected sites with rule updates turned on.
+* Fixed: closing the REST API to visitors no longer blocks payment confirmations from PayPal and WooPayments.
+* Fixed: the hidden REST API user list now stays hidden for every form of its address.
+* Fixed: the malware scan no longer flags some honest plugins, such as when a comment only mentions a risky call.
+* Fixed: rule updates no longer say the file is older when there is simply nothing new, and new rules arrive on time.
+
+= 1.3.0 =
+* New: an optional CAPTCHA on your login, registration, network sign-up, lost-password and comment forms, using Cloudflare Turnstile with your own free keys. Opt-in: nothing is loaded from or sent to Cloudflare until you save keys and pass a test on Baltoro Security > Settings. The browser that last logged in to an account and your "Never lock out" addresses are never challenged. If your site's server can't reach Cloudflare to check an answer, the visitor is let through rather than locked out.
+* New: a warning when an installed plugin or theme has a publicly known security flaw. Off by default and for connected sites only; it downloads a signed list once a day and compares versions on your site, without sending which plugins you run. On a network, only super admins see it.
+* New: every security check that needs work now names the problem instead of staying quiet, on the dashboard, the widget and the support report. More checks can be fixed in one click — open file permissions, an exposed wp-config.php, and the sign-up role — each with a test and an Undo.
+* Changed: the dashboard widget now leads with what the firewall blocked in the last 7 days — a daily chart, the most common attacks and the most-blocked addresses — with your to-do list and security score beside it.
+
+= 1.2.1 =
+* New: the firewall now reads the whole request — the address, the full body, JSON and uploaded files — and blocks more attacks: WordPress-specific tricks like privilege escalation through roles or user meta and serialized PHP object injection, and dangerous or disguised file uploads. Riskier new rules only watch for their first 7 days on each site before they block. Very large syncs from outside services can trip the request-size limit; add the source to the firewall allow list if that happens.
+* New: new installs start with the firewall on. Sites that update keep their setting, and can turn it on with one button in the "what's new" notice, on the dashboard or on the Firewall page.
+* New: when blocking is turned on, the plugin opens your home page, login page and REST API as a visitor would. If the firewall blocks one, or the test can't run, it switches to watch-only and says why.
+* New: refuse passwords that have leaked in a known data breach, when they are chosen and at login from a new device. Off until you turn it on under Hardening; it uses Have I Been Pwned, and the password never leaves your site. Turning it on can lower your score by a few points until any exposed passwords are changed.
+* New: the malware scan now catches more web shells, hidden admin accounts and secret login links, settings-file tricks in .htaccess and .user.ini, and scans wp-content/upgrade where WordPress unpacks updates. Existing sites turn the new check on from the security score, so your score can dip until you do.
+* New: the dashboard widget shows the installed version, with an update link when a newer one is out.
+* New: a Check for updates link in the plugin's row on the Plugins screen looks for a new version right away and lets you install it. The plugin stays switched on while it updates.
+* New: a "Baltoro 2FA" column in the Users list shows administrators who logs in with an authenticator app, email codes or neither.
+* Fix: the two-factor section on the profile page names this plugin, and says so when Wordfence's separate two-factor login is on the same page.
 
 = 1.2.0 =
 * New: a firewall (Baltoro Security > Firewall) that blocks SQL injection, cross-site scripting, path traversal, code injection and attack tools before WordPress and other plugins act on a request. It never checks administrators, has a watch-only mode, an allow list and an off switch for every rule. The setup screen and security score offer to turn it on.

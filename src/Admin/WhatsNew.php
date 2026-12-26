@@ -7,7 +7,10 @@
 
 namespace SWPH\Admin;
 
+use SWPH\Firewall\Firewall;
+use SWPH\Firewall\SelfCheck;
 use SWPH\Module;
+use SWPH\Plugin;
 use SWPH\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -62,10 +65,34 @@ final class WhatsNew implements Module {
 	/**
 	 * Release notes, newest first. Add an entry with every release.
 	 *
-	 * @return array<string,array{text:string,links:array<string,string>}> Version to text and links (page slug to label).
+	 * @return array<string,array{text:string,links:array<string,string>,firewall?:bool}> Version to text, links (page slug to label) and whether to offer the firewall's one-click button while it isn't blocking.
 	 */
 	public static function notes(): array {
 		return array(
+			'1.3.1' => array(
+				'text'  => __( '1.3.1 adds an activity log: see who logged in and which accounts, plugins, themes and security settings changed in the last 30 days. The malware scan raises fewer false alarms, and closing the REST API to visitors no longer blocks PayPal and WooPayments payment confirmations.', 'baltoro-secure-my-site' ),
+				'links' => array(
+					'swph-activity' => __( 'Open the activity log', 'baltoro-secure-my-site' ),
+					'swph-malware'  => __( 'Run a malware scan', 'baltoro-secure-my-site' ),
+				),
+			),
+			'1.3.0' => array(
+				'text'  => __( '1.3.0 adds an optional CAPTCHA (Cloudflare Turnstile, with your own free keys) on login and your forms, and warns you when an installed plugin or theme has a known security flaw. Every failed check now names the problem, with more one-click fixes, and the dashboard widget leads with what the firewall blocked this week. The CAPTCHA and vulnerability alerts are off until you turn them on.', 'baltoro-secure-my-site' ),
+				'links' => array(
+					'swph-settings' => __( 'Set up the CAPTCHA', 'baltoro-secure-my-site' ),
+					'swph-vulns'    => __( 'See vulnerability alerts', 'baltoro-secure-my-site' ),
+					'swph'          => __( 'Open the dashboard', 'baltoro-secure-my-site' ),
+				),
+			),
+			'1.2.1' => array(
+				'text'     => __( '1.2.1 stands up to attacks. The firewall now reads the whole request and blocks more WordPress-specific attacks and dangerous uploads, the malware scan catches more, and you can refuse passwords found in data breaches. Some of these checks are off until you turn them on, so your security score may dip until you do. If your firewall is off, you can turn it on here with one click.', 'baltoro-secure-my-site' ),
+				'firewall' => true,
+				'links'    => array(
+					'swph-firewall'  => __( 'Open the firewall', 'baltoro-secure-my-site' ),
+					'swph-hardening' => __( 'Turn on the password check', 'baltoro-secure-my-site' ),
+					'swph-malware'   => __( 'Run a malware scan', 'baltoro-secure-my-site' ),
+				),
+			),
 			'1.2.0' => array(
 				'text'  => __( 'Baltoro Secure My Site 1.2 adds a firewall that blocks attacks before WordPress acts on them, and a malware scan for backdoors and hidden PHP files. Both are off until you turn them on. Connect your site to get email alerts about threats and rule updates; it\'s optional.', 'baltoro-secure-my-site' ),
 				'links' => array(
@@ -146,12 +173,13 @@ final class WhatsNew implements Module {
 			return;
 		}
 		$note  = self::notes()[ $version ];
+		$offer = ! empty( $note['firewall'] ) && Settings::module_enabled( 'firewall' ) && ! Plugin::in_recovery_mode() && 'on' !== Firewall::mode();
 		$links = array();
 		foreach ( $note['links'] as $slug => $label ) {
 			if ( Page::CONNECT === $slug && \SWPH\Connect\Account::disabled() ) {
 				continue;
 			}
-			$links[] = '<a class="button' . ( array() === $links ? ' button-primary' : '' ) . '" href="' . esc_url( Page::url( (string) $slug ) ) . '">' . esc_html( $label ) . '</a>';
+			$links[] = '<a class="button' . ( array() === $links && ! $offer ? ' button-primary' : '' ) . '" href="' . esc_url( Page::url( (string) $slug ) ) . '">' . esc_html( $label ) . '</a>';
 		}
 		$dismiss = wp_nonce_url(
 			add_query_arg(
@@ -167,7 +195,11 @@ final class WhatsNew implements Module {
 		/* translators: %s: plugin version. */
 		echo '<p><strong>' . esc_html( sprintf( __( 'New in Baltoro Secure My Site %s', 'baltoro-secure-my-site' ), $version ) ) . '</strong></p>';
 		echo '<p>' . esc_html( $note['text'] ) . '</p>';
-		echo '<p class="swph-whats-new__actions" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px">' . implode( '', $links ) . '<a href="' . esc_url( $dismiss ) . '" data-testid="swph-whats-new-dismiss">' . esc_html__( 'Dismiss', 'baltoro-secure-my-site' ) . '</a></p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Links are escaped above.
+		echo '<div class="swph-whats-new__actions" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px">';
+		if ( $offer ) {
+			SelfCheck::button( 'on', __( 'Turn on the firewall', 'baltoro-secure-my-site' ), 'button-primary' );
+		}
+		echo implode( '', $links ) . '<a href="' . esc_url( $dismiss ) . '" data-testid="swph-whats-new-dismiss">' . esc_html__( 'Dismiss', 'baltoro-secure-my-site' ) . '</a></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Links are escaped above.
 		echo '</div>';
 	}
 

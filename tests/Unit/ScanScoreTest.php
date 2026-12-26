@@ -2,6 +2,7 @@
 namespace SWPH\Tests\Unit;
 
 use Brain\Monkey\Functions;
+use SWPH\Hardening\Permissions;
 use SWPH\Scan\Admins;
 use SWPH\Scan\CoreFiles;
 use SWPH\Scan\MustUse;
@@ -114,7 +115,7 @@ class ScanScoreTest extends TestCase {
 		$closed = $this->dir . 'closed.txt';
 		file_put_contents( $closed, 'x' );
 		chmod( $closed, 0644 );
-		$this->assertSame( array( $file ), Files::world_writable( array( $file, $closed, $this->dir . 'missing' ) ) );
+		$this->assertSame( array( $file ), Permissions::world_writable( array( $file, $closed, $this->dir . 'missing' ) ) );
 	}
 
 	public function test_spare_themes_keep_newest_default() {

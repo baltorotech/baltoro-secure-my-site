@@ -50,7 +50,7 @@ final class Feed {
 		if ( strlen( $raw ) > self::MAX_BYTES ) {
 			return self::fail( 'too_big' );
 		}
-		$envelope = json_decode( $raw, true );
+		$envelope = json_decode( $raw, true, 2 );
 		if ( ! is_array( $envelope ) || 1 !== ( $envelope['format'] ?? null )
 			|| ! is_string( $envelope['key'] ?? null ) || ! is_string( $envelope['payload'] ?? null ) || ! is_string( $envelope['sig'] ?? null ) ) {
 			return self::fail( 'bad_envelope' );
@@ -102,7 +102,8 @@ final class Feed {
 			return self::fail( 'expired' );
 		}
 		$last = (int) ( ( $state['serials'] ?? array() )[ $key ] ?? 0 );
-		if ( $serial <= $last ) {
+		// The feed a site already has is not a failure: most checks find it.
+		if ( $serial < $last ) {
 			return self::fail( 'rollback' );
 		}
 

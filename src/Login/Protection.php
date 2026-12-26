@@ -73,6 +73,8 @@ final class Protection implements Module {
 		add_filter( 'illegal_user_logins', array( $this, 'illegal_logins' ) );
 		add_filter( 'swph_login_locked', array( $this, 'locked_seconds' ), 10, 2 );
 		add_action( 'swph_daily', array( Counter::class, 'prune' ) );
+		// Count lockouts for the dashboard widget.
+		add_action( 'swph_lockout', array( \SWPH\Firewall\Log::class, 'lockout' ), 10, 0 );
 		if ( ! wp_next_scheduled( 'swph_daily' ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'swph_daily' );
 		}
@@ -117,7 +119,7 @@ final class Protection implements Module {
 
 		$locked_for = $this->locked_for( $this->ip_key() );
 		$account    = $this->find_user( is_string( $username ) ? $username : '' );
-		if ( ! $locked_for && $account && ! $this->has_device_cookie( $account->ID ) ) {
+		if ( ! $locked_for && $account && ! $this->known_device( $account->ID ) ) {
 			$locked_for = $this->locked_for( $this->user_key( $account->ID ) );
 		}
 		if ( $locked_for > 0 ) {
@@ -163,11 +165,21 @@ final class Protection implements Module {
 		if ( Plugin::in_recovery_mode() || $this->allowlisted() ) {
 			return;
 		}
-		// A refused attempt during a lockout is not a new guess.
-		if ( $error instanceof \WP_Error && in_array( 'swph_locked_out', $error->get_error_codes(), true ) ) {
+		// A refused attempt during a lockout is not a new guess, and neither is the
+		// right password refused because it has leaked.
+		if ( $error instanceof \WP_Error && array_intersect( array( 'swph_locked_out', LeakedPasswords::REFUSED ), $error->get_error_codes() ) ) {
 			return;
 		}
-		$username = is_string( $username ) ? $username : '';
+		// The CAPTCHA comes before the password. Without an answer no password was
+		// tried, and an answer nobody could check is not the visitor's fault, so
+		// neither counts. An answer Cloudflare refused counts for the address only:
+		// it says nothing about the account, so it must not help lock its owner out.
+		$codes = $error instanceof \WP_Error ? $error->get_error_codes() : array();
+		if ( array_intersect( array( Captcha::MISSING, Captcha::UNCHECKED ), $codes ) ) {
+			return;
+		}
+		$refused  = in_array( Captcha::REFUSED, $codes, true );
+		$username = is_string( $username ) && ! $refused ? $username : '';
 		$account  = $this->find_user( $username );
 		$weight   = ( ! $account && $this->is_bait( $username ) ) ? self::BAIT_WEIGHT : 1;
 		$window   = $this->window();
@@ -208,7 +220,7 @@ final class Protection implements Module {
 			return;
 		}
 		Counter::clear( $this->user_key( $user->ID ), $this->window() );
-		$this->set_device_cookie( $user->ID );
+		$this->remember_device( $user->ID );
 	}
 
 	/**
@@ -223,7 +235,7 @@ final class Protection implements Module {
 			return (int) $seconds;
 		}
 		$locked = $this->locked_for( $this->ip_key() );
-		if ( ! $locked && $user_id > 0 && ! $this->has_device_cookie( (int) $user_id ) ) {
+		if ( ! $locked && $user_id > 0 && ! $this->known_device( (int) $user_id ) ) {
 			$locked = $this->locked_for( $this->user_key( (int) $user_id ) );
 		}
 		return max( (int) $seconds, $locked );
@@ -297,7 +309,7 @@ final class Protection implements Module {
 	 * @param string $login Username or email.
 	 * @return \WP_User|null
 	 */
-	private function find_user( string $login ): ?\WP_User {
+	public function find_user( string $login ): ?\WP_User {
 		if ( '' === $login ) {
 			return null;
 		}
@@ -315,6 +327,20 @@ final class Protection implements Module {
 	 */
 	private function is_bait( string $username ): bool {
 		return Settings::get( 'login_bait', true ) && in_array( strtolower( $username ), self::BAIT_USERNAMES, true );
+	}
+
+	/**
+	 * Whether this login needs no CAPTCHA: the visitor's address is on the owner's
+	 * allow list, or this browser has logged in to the account before.
+	 *
+	 * @param string $login Username or email.
+	 */
+	public function trusted_visitor( string $login ): bool {
+		if ( $this->allowlisted() ) {
+			return true;
+		}
+		$account = $this->find_user( $login );
+		return $account && $this->known_device( $account->ID );
 	}
 
 	/**
@@ -400,7 +426,7 @@ final class Protection implements Module {
 	 *
 	 * @param int $user_id User ID.
 	 */
-	private function has_device_cookie( int $user_id ): bool {
+	public function known_device( int $user_id ): bool {
 		$name = $this->device_cookie_name();
 		if ( empty( $_COOKIE[ $name ] ) ) {
 			return false;
@@ -417,8 +443,8 @@ final class Protection implements Module {
 	 *
 	 * @param int $user_id User ID.
 	 */
-	private function set_device_cookie( int $user_id ): void {
-		if ( headers_sent() || $this->has_device_cookie( $user_id ) ) {
+	public function remember_device( int $user_id ): void {
+		if ( headers_sent() || $this->known_device( $user_id ) ) {
 			return;
 		}
 		$token = wp_generate_password( 20, false );

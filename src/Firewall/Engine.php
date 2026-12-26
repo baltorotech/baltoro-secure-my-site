@@ -24,6 +24,18 @@ final class Engine {
 	const BACKTRACK_LIMIT = 100000;
 
 	/**
+	 * Longest value the "pairs" target shows, in bytes: half from the start
+	 * and half from the end. Rules that use it look for short settings.
+	 */
+	const MAX_PAIR = 2048;
+
+	/**
+	 * How much of the start and of the end the "base64" transform decodes,
+	 * in letters. A multiple of four.
+	 */
+	const MAX_BASE64 = 65536;
+
+	/**
 	 * Check a request.
 	 *
 	 * @param array<string,mixed>            $request A Snapshot::build() result.
@@ -90,13 +102,15 @@ final class Engine {
 			}
 		}
 		foreach ( $rule['params'] as $name => $regex ) {
-			$value = $request['body'][ $name ] ?? $request['query'][ $name ] ?? null;
-			if ( null === $value ) {
-				return null;
+			// The same name can be in the body and the link, and a plugin may
+			// read either, so one match is enough.
+			$matched = false;
+			foreach ( self::named( $name, $request ) as $value ) {
+				$found   = preg_match( $regex, $value );
+				$failed  = $failed || false === $found;
+				$matched = $matched || 1 === $found;
 			}
-			$found = preg_match( $regex, $value );
-			if ( 1 !== $found ) {
-				$failed = $failed || false === $found;
+			if ( ! $matched ) {
 				return null;
 			}
 		}
@@ -113,12 +127,15 @@ final class Engine {
 				if ( '' === $value ) {
 					continue;
 				}
-				$key = $rule['transforms'] ? implode( ',', $rule['transforms'] ) . "\0" . $value : '';
+				// Decoding a link is as cheap as looking it up, and keeps memory down.
+				$key = $rule['transforms'] && array( 'urldecode' ) !== $rule['transforms'] ? implode( ',', $rule['transforms'] ) . "\0" . $value : '';
 				if ( '' !== $key ) {
 					if ( ! isset( $cache[ $key ] ) ) {
 						$cache[ $key ] = self::transform( $value, $rule['transforms'] );
 					}
 					$value = $cache[ $key ];
+				} elseif ( $rule['transforms'] ) {
+					$value = self::transform( $value, $rule['transforms'] );
 				}
 				$found = preg_match( $rule['regex'], $value );
 				if ( false === $found ) {
@@ -142,13 +159,15 @@ final class Engine {
 	 *
 	 * @param string              $target  Target.
 	 * @param array<string,mixed> $request Snapshot.
-	 * @return array<string,string>
+	 * @return iterable<string,string> Name => value. A name can come twice.
 	 */
-	private static function values( string $target, array $request ): array {
+	private static function values( string $target, array $request ): iterable {
 		switch ( $target ) {
 			case 'query':
 			case 'body':
 			case 'cookies':
+			case 'files':
+			case 'filedata':
 				return $request[ $target ];
 			case 'names':
 				$names = array_merge( array_keys( $request['query'] ), array_keys( $request['body'] ) );
@@ -157,12 +176,48 @@ final class Engine {
 			case 'uri':
 			case 'ua':
 			case 'referer':
+			case 'limits':
 				return array( '' => (string) $request[ $target ] );
 		}
+		if ( 'pairs' === $target ) {
+			return self::pairs( $request );
+		}
 		// param:NAME.
-		$name  = substr( $target, 6 );
-		$value = $request['body'][ $name ] ?? $request['query'][ $name ] ?? null;
-		return null === $value ? array() : array( $name => $value );
+		return self::named( substr( $target, 6 ), $request );
+	}
+
+	/**
+	 * Every value in the link and the body as name=value, so a pattern can
+	 * look at both.
+	 *
+	 * @param array<string,mixed> $request Snapshot.
+	 * @return iterable<string,string>
+	 */
+	private static function pairs( array $request ): iterable {
+		foreach ( array( 'query', 'body' ) as $part ) {
+			foreach ( $request[ $part ] as $name => $value ) {
+				if ( strlen( $value ) > self::MAX_PAIR ) {
+					$value = substr( $value, 0, self::MAX_PAIR / 2 ) . substr( $value, -self::MAX_PAIR / 2 );
+				}
+				yield $name => $name . '=' . $value;
+			}
+		}
+	}
+
+	/**
+	 * The values sent under one name, in the body and in the link.
+	 *
+	 * @param string              $name    Parameter name.
+	 * @param array<string,mixed> $request Snapshot.
+	 * @return iterable<string,string>
+	 */
+	private static function named( string $name, array $request ): iterable {
+		foreach ( array( 'body', 'query' ) as $part ) {
+			// Snapshot::flatten() adds "%" to a name that was used twice.
+			for ( $key = $name; isset( $request[ $part ][ $key ] ); $key .= '%' ) {
+				yield $name => $request[ $part ][ $key ];
+			}
+		}
 	}
 
 	/**
@@ -182,16 +237,78 @@ final class Engine {
 					$value = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 					break;
 				case 'compress':
-					$value = (string) preg_replace( '/\s+/', ' ', $value );
+					$value = self::replace( '/\s++/', ' ', $value );
 					break;
 				case 'nocomments':
-					$value = (string) preg_replace( '#/\*.*?\*/#s', ' ', $value );
+					$value = self::uncomment( $value );
 					break;
 				case 'lower':
 					$value = strtolower( $value );
 					break;
+				case 'slashes':
+					$value = self::replace( '#[\\\\/]++(?:\.[\\\\/]++)*+#', '/', $value );
+					break;
+				case 'base64':
+					$value .= self::decoded( $value );
+					break;
 			}
 		}
 		return $value;
+	}
+
+	/**
+	 * Turn each comment into a space. Not a pattern, because a long comment
+	 * would hit a PCRE limit.
+	 *
+	 * @param string $value Value.
+	 */
+	private static function uncomment( string $value ): string {
+		$out  = '';
+		$from = 0;
+		while ( false !== ( $start = strpos( $value, '/*', $from ) ) && false !== ( $end = strpos( $value, '*/', $start + 2 ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition, Squiz.PHP.DisallowMultipleAssignments -- Reads as one step.
+			$out .= substr( $value, $from, $start - $from ) . ' ';
+			$from = $end + 2;
+		}
+		return $out . substr( $value, $from );
+	}
+
+	/**
+	 * Replace, or leave the value as it is when the pattern hits a PCRE
+	 * limit. An empty result would hide the value from the rules.
+	 *
+	 * @param string $pattern Pattern.
+	 * @param string $with    Replacement.
+	 * @param string $value   Value.
+	 */
+	private static function replace( string $pattern, string $with, string $value ): string {
+		return preg_replace( $pattern, $with, $value ) ?? $value;
+	}
+
+	/**
+	 * What a value decodes to as base64, once, after a line break. PHP skips
+	 * characters that don't belong, so this does too. For a long value, only
+	 * the start and the end are decoded.
+	 *
+	 * @param string $value Value.
+	 */
+	private static function decoded( string $value ): string {
+		$out = '';
+		// "-" and "_" are letters in links and skipped otherwise.
+		foreach ( array_unique( array( strtr( $value, '-_', '+/' ), $value ) ) as $text ) {
+			$text = (string) preg_replace( '#[^A-Za-z0-9+/]+#', '', $text );
+			if ( strlen( $text ) < 12 ) {
+				continue;
+			}
+			$parts = array( substr( $text, 0, self::MAX_BASE64 ) );
+			if ( strlen( $text ) > self::MAX_BASE64 ) {
+				// Where a group of four starts depends on what came before.
+				$parts[] = substr( $text, 4 * intdiv( strlen( $text ) - self::MAX_BASE64, 4 ) );
+			}
+			foreach ( $parts as $part ) {
+				// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Read to look for attacks, never run.
+				$out .= "\n" . base64_decode( $part );
+			}
+		}
+		return $out;
 	}
 }

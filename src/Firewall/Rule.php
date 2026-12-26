@@ -41,14 +41,20 @@ namespace SWPH\Firewall;
 final class Rule {
 
 	/**
-	 * Parts of a request a rule can look at.
+	 * Parts of a request a rule can look at. "limits" is "size" or "values"
+	 * when the request was too big to read in full, "pairs" is each value in
+	 * the link and body as name=value, "files" is the names of uploaded files
+	 * and "filedata" the start and end of each. Versions before 1.2.1 refuse
+	 * a feed rule that names any of these four.
 	 */
-	const TARGETS = array( 'query', 'body', 'cookies', 'names', 'path', 'uri', 'ua', 'referer' );
+	const TARGETS = array( 'query', 'body', 'cookies', 'names', 'path', 'uri', 'ua', 'referer', 'limits', 'pairs', 'files', 'filedata' );
 
 	/**
 	 * Changes made to a value before it is matched, in the order listed.
+	 * "base64" adds what a value decodes to, and "slashes" turns runs of
+	 * slashes and "/./" into one slash.
 	 */
-	const TRANSFORMS = array( 'urldecode', 'entities', 'compress', 'nocomments', 'lower' );
+	const TRANSFORMS = array( 'urldecode', 'entities', 'compress', 'nocomments', 'lower', 'base64', 'slashes' );
 
 	/**
 	 * Request methods a rule can name.
@@ -62,6 +68,7 @@ final class Rule {
 
 	/**
 	 * Days a new feed rule only logs, unless its flaw is actively exploited.
+	 * Built-in rules marked "watch" log for as long on each site.
 	 */
 	const LOG_DAYS = 7;
 

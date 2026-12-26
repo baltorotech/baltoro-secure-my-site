@@ -180,6 +180,14 @@ class PushTest extends TestCase {
 		$this->assertCount( 2, $this->requests, 'Digest-only events are not pushed.' );
 	}
 
+	public function test_known_flaws_are_pushed_only_when_serious() {
+		Subscriptions::add( 1, Subscriptions::check( 'https://fcm.googleapis.com/fcm/send/a', self::P256DH, self::AUTH ), 1 );
+		Sender::on_event( 'vulnerable_found', array( 'count' => 2, 'serious' => 0 ) );
+		$this->assertCount( 0, $this->requests );
+		Sender::on_event( 'vulnerable_found', array( 'count' => 2, 'serious' => 1 ) );
+		$this->assertCount( 1, $this->requests );
+	}
+
 	public function test_gone_subscription_is_removed() {
 		Subscriptions::add( 1, Subscriptions::check( 'https://fcm.googleapis.com/fcm/send/a', self::P256DH, self::AUTH ), 1 );
 		$this->status = 410;
@@ -191,7 +199,7 @@ class PushTest extends TestCase {
 		foreach ( array_keys( Sender::EVENTS ) as $type ) {
 			$message = Sender::message( $type, array( 'count' => 2, 'role' => 'administrator', 'blocked' => 50, 'minutes' => 10, 'key' => 'firewall_mode' ) );
 			$this->assertSame( array( 't', 'b', 'c' ), array_keys( $message ) );
-			$this->assertMatchesRegularExpression( '/^[dmafhnp]$/', $message['c'] );
+			$this->assertMatchesRegularExpression( '/^[dmafhnpv]$/', $message['c'] );
 			$this->assertStringStartsWith( 'Example: ', $message['t'] );
 		}
 	}

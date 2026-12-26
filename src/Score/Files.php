@@ -7,23 +7,17 @@
 
 namespace SWPH\Score;
 
+use SWPH\Admin\ThemesCleanup;
 use SWPH\ConfigWriter;
+use SWPH\Hardening\Permissions;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * These checks only read. They explain the fix rather than changing
- * permissions or deleting anything, because both can break a site in ways the
- * plugin can't undo.
+ * These checks only read. Hardening\Permissions changes permissions, and
+ * Admin\ThemesCleanup deletes themes, both only when an admin asks.
  */
 final class Files {
-
-	/**
-	 * Whether permission bits mean anything here. Windows reports made-up values.
-	 */
-	public static function permissions_apply(): bool {
-		return '\\' !== DIRECTORY_SEPARATOR;
-	}
 
 	/**
 	 * Status for wp-config.php permission bits.
@@ -42,71 +36,72 @@ final class Files {
 	 */
 	public static function config_permissions(): ?array {
 		$path = ConfigWriter::path( ConfigWriter::WP_CONFIG );
-		if ( ! self::permissions_apply() || null === $path ) {
+		if ( ! Permissions::apply_here() || null === $path ) {
 			return null;
 		}
 		$mode   = fileperms( $path ) & 0777;
 		$status = self::config_status( $mode );
-		return Checks::about(
-			'file-permissions-check',
+		$own    = Permissions::can_change( $path );
+		$help   = $own
+			? __( 'Press Fix to keep accounts outside its server group out. The plugin then checks that your site still loads, and puts the old permissions back if it doesn\'t. If a scheduled job or WP-CLI runs under another account, it may lose access.', 'baltoro-secure-my-site' )
+			: __( 'The plugin can\'t change this, because the file belongs to another account on the server. Ask your host to set its permissions to 440 or 400, or 640 if your site stops loading.', 'baltoro-secure-my-site' );
+		if ( Checks::WARN === $status ) {
+			$help .= ' ' . __( 'Many hosts already keep accounts apart, so this is a lower risk.', 'baltoro-secure-my-site' );
+		}
+		$check = Checks::when_open(
+			Checks::FAIL === $status ? __( 'Other accounts on the server may be able to change wp-config.php', 'baltoro-secure-my-site' ) : __( 'Other accounts on the server may be able to read wp-config.php', 'baltoro-secure-my-site' ),
 			Checks::make(
 				'config',
 				__( 'wp-config.php can\'t be read by other accounts', 'baltoro-secure-my-site' ),
 				$status,
 				3,
 				/* translators: %s: permissions such as 644. */
-				sprintf( __( 'Its permissions are %s.', 'baltoro-secure-my-site' ), decoct( $mode ) ),
-				null,
-				Checks::FAIL === $status
-					? __( 'Other accounts on the server can change it. Ask your host to set its permissions to 440 or 400, or 640 if your site stops loading.', 'baltoro-secure-my-site' )
-					: __( 'Ask your host to set its permissions to 440 or 400, or 640 if your site stops loading. Many hosts already keep accounts apart, so this is a lower risk.', 'baltoro-secure-my-site' )
+				sprintf( __( 'It holds your database password and secret keys. Its permissions are %s.', 'baltoro-secure-my-site' ), decoct( $mode ) ),
+				$own ? 'protect_config' : null,
+				$help
 			)
 		);
-	}
-
-	/**
-	 * Folders and files that anyone on the server can write to.
-	 *
-	 * @param string[] $paths Paths to check.
-	 * @return string[]
-	 */
-	public static function world_writable( array $paths ): array {
-		$out = array();
-		foreach ( $paths as $path ) {
-			if ( file_exists( $path ) && ( fileperms( $path ) & 0002 ) ) {
-				$out[] = $path;
-			}
-		}
-		return $out;
+		$check['undo'] = Checks::PASS === $status && Permissions::can_undo_config() ? 'protect_config_undo' : null;
+		return Checks::about( 'file-permissions-check', $check );
 	}
 
 	/**
 	 * The folder permissions check.
 	 */
 	public static function folder_permissions(): ?array {
-		if ( ! self::permissions_apply() ) {
+		if ( ! Permissions::apply_here() ) {
 			return null;
 		}
-		$uploads = wp_upload_dir( null, false );
-		$paths   = array( ABSPATH, ABSPATH . 'wp-admin', ABSPATH . WPINC, WP_CONTENT_DIR, WP_PLUGIN_DIR, get_theme_root(), (string) $uploads['basedir'], ABSPATH . 'index.php', ABSPATH . '.htaccess' );
-		$found   = self::world_writable( array_unique( array_filter( $paths ) ) );
-		$root    = wp_normalize_path( ABSPATH );
-		$names   = array();
+		$found = Permissions::open();
+		$root  = wp_normalize_path( ABSPATH );
+		$names = array();
 		foreach ( $found as $path ) {
 			$path    = wp_normalize_path( $path );
 			$names[] = 0 === strpos( $path, $root ) ? '/' . ltrim( substr( $path, strlen( $root ) ), '/' ) : $path;
 		}
+		$own = array_filter( $found, array( Permissions::class, 'can_close' ) );
+		if ( array() === $own ) {
+			$help = __( 'The plugin can\'t change this, because the files belong to another account on the server. Ask your host to set folders to 755 and files to 644. Never use 777.', 'baltoro-secure-my-site' );
+		} else {
+			$help = __( 'Press Fix to close them, with everything inside. WordPress keeps its own access. If you upload with a separate FTP account, check afterwards that it still works.', 'baltoro-secure-my-site' );
+			if ( count( $own ) < count( $found ) ) {
+				$help .= ' ' . __( 'Some belong to another account on the server, so your host has to change those.', 'baltoro-secure-my-site' );
+			}
+		}
 		return Checks::about(
 			'file-permissions-check',
-			Checks::make(
-				'config',
-				__( 'No folders or files anyone on the server can change', 'baltoro-secure-my-site' ),
-				array() === $found ? Checks::PASS : Checks::FAIL,
-				3,
-				/* translators: %s: list of paths. */
-				array() === $found ? '' : sprintf( __( 'Writable by everyone: %s', 'baltoro-secure-my-site' ), implode( ', ', $names ) ),
-				null,
-				__( 'Ask your host to set folders to 755 and files to 644. Never use 777.', 'baltoro-secure-my-site' )
+			Checks::when_open(
+				__( 'Anyone on the server can change some of your files', 'baltoro-secure-my-site' ),
+				Checks::make(
+					'config',
+					__( 'No folders or files anyone on the server can change', 'baltoro-secure-my-site' ),
+					array() === $found ? Checks::PASS : Checks::FAIL,
+					3,
+					/* translators: %s: list of paths. */
+					array() === $found ? '' : sprintf( __( 'Open to everyone: %s', 'baltoro-secure-my-site' ), implode( ', ', $names ) ),
+					array() === $own ? null : 'close_files',
+					$help
+				)
 			)
 		);
 	}
@@ -128,33 +123,53 @@ final class Files {
 		$out      = array();
 		$out[]    = Checks::about(
 			'file-permissions-check',
-			Checks::make(
-				'config',
-				__( 'No unused plugins', 'baltoro-secure-my-site' ),
-				array() === $inactive ? Checks::PASS : Checks::WARN,
-				2,
-				/* translators: %d: number of plugins. */
-				array() === $inactive ? '' : sprintf( _n( '%d plugin is installed but not active.', '%d plugins are installed but not active.', count( $inactive ), 'baltoro-secure-my-site' ), count( $inactive ) ),
-				null,
-				__( 'Delete plugins you don\'t use from the Plugins screen. Their files can still be attacked while they are switched off.', 'baltoro-secure-my-site' )
+			Checks::when_open(
+				__( 'Unused plugins are still installed', 'baltoro-secure-my-site' ),
+				Checks::make(
+					'config',
+					__( 'No unused plugins', 'baltoro-secure-my-site' ),
+					array() === $inactive ? Checks::PASS : Checks::WARN,
+					2,
+					/* translators: %d: number of plugins. */
+					array() === $inactive ? '' : sprintf( _n( '%d plugin is installed but not active. Its files can still be attacked.', '%d plugins are installed but not active. Their files can still be attacked.', count( $inactive ), 'baltoro-secure-my-site' ), count( $inactive ) ),
+					null,
+					__( 'Delete the ones you don\'t need on the Plugins screen. Deleting a plugin can erase its data, so that choice is left to you.', 'baltoro-secure-my-site' ),
+					Checks::link( ( is_multisite() ? network_admin_url( 'plugins.php' ) : admin_url( 'plugins.php' ) ) . '?plugin_status=inactive', __( 'Review plugins', 'baltoro-secure-my-site' ) )
+				)
 			)
 		);
 
-		$spare = self::spare_themes( array_keys( wp_get_themes() ), get_stylesheet(), get_template() );
+		$spare = self::unused_themes();
+		$here  = array() !== ThemesCleanup::deletable( $spare ) && ThemesCleanup::available();
 		$out[] = Checks::about(
 			'file-permissions-check',
-			Checks::make(
-				'config',
-				__( 'No unused themes', 'baltoro-secure-my-site' ),
-				array() === $spare ? Checks::PASS : Checks::WARN,
-				1,
-				/* translators: %s: theme folder names. */
-				array() === $spare ? '' : sprintf( __( 'Not in use: %s', 'baltoro-secure-my-site' ), implode( ', ', $spare ) ),
-				null,
-				__( 'Delete themes you don\'t use under Appearance > Themes. Keep one default theme, such as the newest Twenty-something, to fall back on.', 'baltoro-secure-my-site' )
+			Checks::when_open(
+				__( 'Unused themes are still installed', 'baltoro-secure-my-site' ),
+				Checks::make(
+					'config',
+					__( 'No unused themes', 'baltoro-secure-my-site' ),
+					array() === $spare ? Checks::PASS : Checks::WARN,
+					1,
+					/* translators: %s: theme folder names. */
+					array() === $spare ? '' : sprintf( __( 'Not in use: %s. Their files can still be attacked.', 'baltoro-secure-my-site' ), implode( ', ', $spare ) ),
+					null,
+					$here
+						? __( 'You choose which ones to delete on the next screen. The theme you use, and one default theme to fall back on, always stay.', 'baltoro-secure-my-site' )
+						: __( 'Delete themes you don\'t use under Appearance > Themes. Keep one default theme, such as the newest Twenty-something, to fall back on.', 'baltoro-secure-my-site' ),
+					$here ? Checks::link( ThemesCleanup::url(), __( 'Delete unused themes', 'baltoro-secure-my-site' ) ) : array()
+				)
 			)
 		);
 		return $out;
+	}
+
+	/**
+	 * Installed themes this site doesn't use, without the one worth keeping.
+	 *
+	 * @return string[]
+	 */
+	public static function unused_themes(): array {
+		return self::spare_themes( array_map( 'strval', array_keys( wp_get_themes() ) ), get_stylesheet(), get_template() );
 	}
 
 	/**

@@ -11,6 +11,7 @@ use SWPH\Admin\Page;
 use SWPH\Connect\Account;
 use SWPH\Connect\Client;
 use SWPH\Firewall\RuleSet;
+use SWPH\Malware\Pack;
 use SWPH\Module;
 use SWPH\Settings;
 
@@ -277,6 +278,14 @@ final class Updates implements Module {
 			return self::record( $state, $result['code'], $status );
 		}
 		$payload = $result['payload'];
+		// Nothing new, unless an earlier check kept the feed but stopped before it
+		// noted the serial and the retired keys. accepted_at stays, so a feed that
+		// stops changing still counts as stale.
+		if ( self::feed() === $payload
+			&& (int) ( ( $state['serials'] ?? array() )[ $result['key'] ] ?? 0 ) === $payload['serial']
+			&& array() === array_diff( $result['revoke'], (array) ( $state['revoked'] ?? array() ) ) ) {
+			return self::record( $state, 'ok', $status );
+		}
 		self::put( self::FEED, $payload );
 		if ( self::feed() !== $payload ) {
 			return self::record( $state, 'store_failed', $status );
@@ -300,7 +309,8 @@ final class Updates implements Module {
 	/**
 	 * Verified rules of one kind from the kept feed.
 	 *
-	 * @param string $kind "firewall" or "malware".
+	 * @param string $kind "firewall", "malware" (with those in the pack) or
+	 *                     Pack::KIND for the pack itself.
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function rules( string $kind ): array {
@@ -314,7 +324,8 @@ final class Updates implements Module {
 				return array();
 			}
 		}
-		return self::of_kind( $feed, $kind );
+		$rules = self::of_kind( $feed, $kind );
+		return 'malware' === $kind ? array_merge( $rules, Pack::rules( self::of_kind( $feed, Pack::KIND ) ) ) : $rules;
 	}
 
 	/**
@@ -379,6 +390,24 @@ final class Updates implements Module {
 		$at = (int) ( self::state()['accepted_at'] ?? 0 );
 		return $at > 0 ? (int) floor( ( time() - $at ) / DAY_IN_SECONDS ) : null;
 	}
+	/**
+	 * What to tell the owner is wrong with the updates, or ''. A feed that has
+	 * stopped changing is a problem even when every check goes well.
+	 */
+	public static function problem(): string {
+		$state = self::state();
+		$age   = self::age_days();
+		$error = (string) ( $state['error'] ?? '' );
+		if ( '' !== $error ) {
+			return self::describe( $error );
+		}
+		if ( null !== $age && $age >= self::STALE_DAYS ) {
+			/* translators: %d: number of days. */
+			return sprintf( _n( 'No new rules have arrived for %d day. The rules this site has keep working.', 'No new rules have arrived for %d days. The rules this site has keep working.', $age, 'baltoro-secure-my-site' ), $age );
+		}
+		return '';
+	}
+
 
 	/**
 	 * Save how the pull went: a fixed code and the HTTP status, never

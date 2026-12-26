@@ -67,7 +67,7 @@ final class Extended implements Module {
 	 * Register hooks.
 	 */
 	public function register(): void {
-		foreach ( array( Settings::OPTION, RuleSet::OPTION ) as $option ) {
+		foreach ( array( Settings::OPTION, RuleSet::OPTION, RuleSet::WATCH ) as $option ) {
 			add_action( 'update_option_' . $option, array( __CLASS__, 'changed' ) );
 			add_action( 'add_option_' . $option, array( __CLASS__, 'changed' ) );
 			add_action( 'update_site_option_' . $option, array( __CLASS__, 'changed' ) );
@@ -473,6 +473,26 @@ final class Extended implements Module {
 			. "\t\t\\SWPH\\Firewall\\Early::boot( " . $data . ', ' . $core . ", __DIR__ );\n"
 			. "\t}\n"
 			. "}\n";
+	}
+
+	/**
+	 * The bootstrap file as the plugin writes it, for the malware scan: path
+	 * => SHA-1. Only a file with exactly this content is ours.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function trusted(): array {
+		$out   = array();
+		$paths = array( self::boot_path() );
+		// Found from the saved settings files too: from WP-Cron the main
+		// folder can't always be worked out.
+		foreach ( (array) ( self::state()['files'] ?? array() ) as $file ) {
+			$paths[] = dirname( (string) $file ) . '/' . self::BOOT;
+		}
+		foreach ( array_filter( $paths ) as $path ) {
+			$out[ self::norm( (string) $path ) ] = sha1( self::bootstrap( dirname( (string) $path ) ) );
+		}
+		return $out;
 	}
 
 	/**

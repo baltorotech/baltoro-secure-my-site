@@ -25,6 +25,15 @@ final class AutoUpdates {
 	}
 
 	/**
+	 * This plugin, and its Pro add-on when that is active.
+	 *
+	 * @return string[]
+	 */
+	public static function own(): array {
+		return defined( 'BSMSP_FILE' ) ? array( self::self(), plugin_basename( (string) constant( 'BSMSP_FILE' ) ) ) : array( self::self() );
+	}
+
+	/**
 	 * Whether WordPress lets plugins update themselves here: off when
 	 * AUTOMATIC_UPDATER_DISABLED is set or a plugin turns the feature off.
 	 */
@@ -60,16 +69,32 @@ final class AutoUpdates {
 	}
 
 	/**
-	 * Turn this plugin's auto-updates on or off.
+	 * Whether this plugin, and Pro when it is active, update themselves.
+	 */
+	public static function own_on(): bool {
+		return array() === array_diff( self::own(), self::list() );
+	}
+
+	/**
+	 * Turn this plugin's auto-updates on or off, and Pro's with them.
 	 *
 	 * @param bool $on On.
 	 */
 	public static function set( bool $on ): void {
-		$list = array_values( array_diff( self::list(), array( self::self() ) ) );
+		$list = array_values( array_diff( self::list(), self::own() ) );
 		if ( $on ) {
-			$list[] = self::self();
+			$list = array_merge( $list, self::own() );
 		}
 		update_site_option( 'auto_update_plugins', $list );
+	}
+
+	/**
+	 * What the switch says.
+	 */
+	public static function label(): string {
+		return count( self::own() ) > 1
+			? __( 'Keep Baltoro Secure My Site and Pro updated automatically', 'baltoro-secure-my-site' )
+			: __( 'Keep Baltoro Secure My Site updated automatically', 'baltoro-secure-my-site' );
 	}
 
 	/**

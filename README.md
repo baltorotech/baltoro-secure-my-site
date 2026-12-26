@@ -9,7 +9,7 @@
 [![PHP 7.4 to 8.5](https://img.shields.io/badge/PHP-7.4%E2%80%938.5-777bb4)](#requirements)
 [![WordPress 6.5+](https://img.shields.io/badge/WordPress-6.5%2B-21759b)](#requirements)
 
-**79 protections in one plugin, all free.** [See the full list](HARDENING.md).
+**82 protections in one plugin, all free.** [See the full list](HARDENING.md).
 
 Worried your WordPress site could get hacked? Most break-ins start with a
 guessed password, a known flaw in a plugin or a weak setting, and end with a
@@ -28,7 +28,7 @@ Every feature in it is free, with no locked or expiring features.
 
 **Try it now:** [open a demo site in your browser](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/baltorotech/baltoro-secure-my-site/main/.wordpress-org/blueprints/blueprint.json) with WordPress Playground. It runs entirely in your browser, with nothing to install, and resets when you close the tab.
 
-## 79 protections, all free
+## 82 protections, all free
 
 Everything below is in the plugin today, at no cost. See [HARDENING.md](HARDENING.md) for how each one works.
 
@@ -91,6 +91,7 @@ Everything below is in the plugin today, at no cost. See [HARDENING.md](HARDENIN
 
 - Blocks SQL injection, cross-site scripting, path traversal, code injection and attack tools before WordPress acts on a request
 - Never checks administrators, and never blocks editors for writing about code
+- On from the start on new installs, with a test that your own pages still open
 - Watch-only mode to try it first
 - An off switch for every rule, and a list of what was blocked
 - Optional extended protection that runs before WordPress loads

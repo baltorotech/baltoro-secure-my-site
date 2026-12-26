@@ -30,7 +30,10 @@ final class Activator {
 	 * @param bool $network_wide Whether activated network-wide on multisite.
 	 */
 	public static function activate( $network_wide = false ): void {
-		if ( is_multisite() && $network_wide ) {
+		$network = is_multisite() && $network_wide;
+		// Before activate_site() stores the version, which marks a site as used.
+		$first = self::first_install( $network );
+		if ( $network ) {
 			foreach ( get_sites(
 				array(
 					'fields' => 'ids',
@@ -44,7 +47,46 @@ final class Activator {
 		} else {
 			self::activate_site();
 		}
+		if ( $first ) {
+			Firewall\SelfCheck::install( $network );
+		}
 		Connect\Connect::activated();
+	}
+
+	/**
+	 * Whether the plugin has never run here: no stored version and no
+	 * settings. For a network, on none of its sites.
+	 *
+	 * @param bool $network Whether it is being activated for a whole network.
+	 */
+	private static function first_install( bool $network ): bool {
+		if ( ! $network ) {
+			return self::unused();
+		}
+		if ( false !== get_site_option( Settings::OPTION ) ) {
+			return false;
+		}
+		foreach ( get_sites(
+			array(
+				'fields' => 'ids',
+				'number' => 0,
+			)
+		) as $site_id ) {
+			switch_to_blog( (int) $site_id );
+			$unused = self::unused();
+			restore_current_blog();
+			if ( ! $unused ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the current site has nothing stored by this plugin yet.
+	 */
+	private static function unused(): bool {
+		return false === get_option( self::VERSION_OPTION ) && false === get_option( Settings::OPTION );
 	}
 
 	/**
@@ -72,6 +114,10 @@ final class Activator {
 		wp_clear_scheduled_hook( 'swph_rules_pull' );
 		wp_clear_scheduled_hook( 'swph_malware_scheduled' );
 		wp_clear_scheduled_hook( 'swph_malware_step' );
+		wp_clear_scheduled_hook( 'swph_vulns_pull' );
+		wp_clear_scheduled_hook( 'swph_vulns_soon' );
+		wp_clear_scheduled_hook( Firewall\SelfCheck::HOOK );
+		wp_clear_scheduled_hook( Log\Upkeep::CRON );
 		Connect\Connect::deactivated();
 		wp_clear_scheduled_hook( Alerts\Events::LOCKOUTS_HOOK );
 		wp_clear_scheduled_hook( Alerts\Email::DIGEST_HOOK );

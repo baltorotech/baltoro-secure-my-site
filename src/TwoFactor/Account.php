@@ -269,7 +269,9 @@ final class Account {
 	}
 
 	/**
-	 * Whether the user's role must use two-factor.
+	 * Whether the user's role must use two-factor. On a network one login works
+	 * on every site, so their roles on all of its sites count, whichever site
+	 * they log in on.
 	 *
 	 * @param \WP_User $user User.
 	 */
@@ -278,7 +280,39 @@ final class Account {
 		if ( array_intersect( $roles, (array) $user->roles ) ) {
 			return true;
 		}
-		return in_array( 'administrator', $roles, true ) && is_multisite() && is_super_admin( $user->ID );
+		if ( ! is_multisite() ) {
+			return false;
+		}
+		if ( in_array( 'administrator', $roles, true ) && is_super_admin( $user->ID ) ) {
+			return true;
+		}
+		return array() !== array_intersect( $roles, self::network_roles( $user->ID ) );
+	}
+
+	/**
+	 * A user's roles on every site of the network, archived ones included.
+	 * Read from user meta, which WordPress has already loaded for the user, so
+	 * it costs no query however many sites there are.
+	 *
+	 * @param int $user_id User ID.
+	 * @return string[]
+	 */
+	private static function network_roles( int $user_id ): array {
+		global $wpdb;
+		$key   = '/^' . preg_quote( $wpdb->base_prefix, '/' ) . '(\d+_)?capabilities$/D';
+		$roles = array();
+		foreach ( (array) get_user_meta( $user_id ) as $name => $values ) {
+			if ( 1 !== preg_match( $key, (string) $name ) ) {
+				continue;
+			}
+			foreach ( (array) $values as $value ) {
+				$caps = maybe_unserialize( $value );
+				if ( is_array( $caps ) ) {
+					$roles = array_merge( $roles, array_keys( array_filter( $caps ) ) );
+				}
+			}
+		}
+		return array_values( array_unique( array_map( 'strval', $roles ) ) );
 	}
 
 	/**

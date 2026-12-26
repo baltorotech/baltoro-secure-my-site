@@ -27,6 +27,8 @@ class HardeningTest extends TestCase {
 		$this->assertTrue( Exposure::rest_blocked( '/wp/v2/users', true, false ) );
 		$this->assertTrue( Exposure::rest_blocked( '/wp/v2/users/1', true, false ) );
 		$this->assertTrue( Exposure::rest_blocked( 'wp/v2/users/me', true, false ) );
+		$this->assertTrue( Exposure::rest_blocked( '/wp/v2/USERS', true, false ) );
+		$this->assertTrue( Exposure::rest_blocked( '/WP/V2/Users/1', true, false ) );
 		$this->assertFalse( Exposure::rest_blocked( '/wp/v2/posts', true, false ) );
 		$this->assertFalse( Exposure::rest_blocked( '/wp/v2/users-extra', true, false ) );
 		$this->assertFalse( Exposure::rest_blocked( '/wp/v2/users', false, false ) );
@@ -38,6 +40,18 @@ class HardeningTest extends TestCase {
 		$this->assertFalse( Exposure::rest_blocked( '/oembed/1.0/embed', false, true ) );
 		$this->assertFalse( Exposure::rest_blocked( '/contact-form-7/v1/contact-forms/5/feedback', false, true ) );
 		$this->assertTrue( Exposure::rest_blocked( '/oembed/1.0evil/x', false, true ) );
+	}
+
+	public function test_rest_login_only_lets_payment_callbacks_in_and_nothing_near_them() {
+		foreach ( Exposure::PAYMENT_CALLBACKS as $route ) {
+			$this->assertFalse( Exposure::rest_blocked( $route, true, true ), $route );
+			$this->assertFalse( Exposure::rest_blocked( $route . '/', true, true ), $route );
+			$this->assertTrue( Exposure::rest_blocked( $route . '/x', true, true ), $route );
+			$this->assertTrue( Exposure::rest_blocked( $route . '-x', true, true ), $route );
+		}
+		foreach ( array( '/wc/v3/orders', '/wc/v3/payments/accounts', '/wc/v3/payments', '/paypal/v1', '/paypal/v1/other' ) as $route ) {
+			$this->assertTrue( Exposure::rest_blocked( $route, false, true ), $route );
+		}
 	}
 
 	public function test_author_scans_are_recognised() {
@@ -90,7 +104,7 @@ class HardeningTest extends TestCase {
 
 	public function test_htaccess_rules_are_safe_to_write() {
 		foreach ( Htaccess::RULES as $rule ) {
-			$text = Htaccess::rule( $rule, 'wp-content/uploads/', '' );
+			$text = Htaccess::rule( $rule, 'wp-content/uploads/', '', false, 'wp-content/upgrade/' );
 			$this->assertNotSame( '', $text, $rule );
 			$this->assertTrue( ConfigWriter::valid_body( ConfigWriter::HTACCESS, $text ), $rule );
 		}
@@ -98,6 +112,18 @@ class HardeningTest extends TestCase {
 		$this->assertStringContainsString( 'RewriteRule ^wp-content/uploads/.*\.(?:php[0-9]?|phtml|phar|pht|phps)(?:/|$) - [NC,F,L]', $uploads );
 		$sub = Htaccess::rule( 'includes_php', null, 'wp/' );
 		$this->assertStringContainsString( 'RewriteRule ^wp/wp-includes/[^/]+\.php$ - [F,L]', $sub );
+	}
+
+	public function test_upgrade_folder_rule_only_matches_that_folder() {
+		$text = Htaccess::rule( 'upgrade_php', null, '', false, 'wp-content/upgrade/' );
+		$this->assertSame( 1, preg_match( '/^RewriteRule (\S+) - \[NC,F,L\]$/m', $text, $m ) );
+		foreach ( array( 'wp-content/upgrade/x.php', 'wp-content/upgrade/a/b/x.PHTML', 'wp-content/upgrade/x.php/y' ) as $path ) {
+			$this->assertSame( 1, preg_match( '#' . $m[1] . '#i', $path ), $path );
+		}
+		foreach ( array( 'wp-admin/upgrade.php', 'wp-admin/network/upgrade.php', 'wp-content/plugins/p/upgrade/x.php', 'wp-content/upgrade/readme.txt', 'wp-content/upgrade.php' ) as $path ) {
+			$this->assertSame( 0, preg_match( '#' . $m[1] . '#i', $path ), $path );
+		}
+		$this->assertSame( '', Htaccess::rule( 'upgrade_php', 'wp-content/uploads/', '' ) );
 	}
 
 	public function test_file_blocks_also_work_as_rewrite_rules_for_openlitespeed() {

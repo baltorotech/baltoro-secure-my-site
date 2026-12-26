@@ -62,7 +62,7 @@ final class MustUse {
 	 * @param string $path Installed file.
 	 */
 	private static function own_file_intact( string $path ): bool {
-		$shipped = SWPH_DIR . 'mu-plugin/' . self::OWN_FILE;
+		$shipped = SWPH_DIR . 'mu-plugin/gate/' . self::OWN_FILE;
 		return is_file( $shipped ) && hash_file( 'sha256', $shipped ) === hash_file( 'sha256', $path );
 	}
 

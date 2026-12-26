@@ -40,7 +40,7 @@ class AlertsEventsTest extends TestCase {
 	public function test_malware_found_only_with_findings() {
 		Events::malware_done( array() );
 		$this->assertSame( array(), $this->events );
-		Events::malware_done( array( array( 'path' => 'a.php' ), array( 'path' => 'b.php' ) ) );
+		Events::malware_done( array( array( 'path' => 'a.php' ), array( 'path' => 'b.php' ), array( 'path' => '.user.ini', 'sig' => 'mw-base-prepend', 'severity' => 'medium' ) ) );
 		$this->assertSame( array( array( 'malware_found', array( 'count' => 2 ) ) ), $this->events );
 	}
 

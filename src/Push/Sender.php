@@ -27,6 +27,7 @@ final class Sender {
 		'protection_off'     => true,
 		'plugin_deactivated' => true,
 		'attack_spike'       => false,
+		'vulnerable_found'   => true,
 	);
 
 	/**
@@ -42,6 +43,10 @@ final class Sender {
 	 */
 	public static function on_event( $type, $fields = array() ): void {
 		$type = (string) $type;
+		// Flaws that are not serious are on the Vulnerabilities screen and in the daily email.
+		if ( 'vulnerable_found' === $type && empty( $fields['serious'] ) ) {
+			return;
+		}
 		if ( ! isset( self::EVENTS[ $type ] ) || get_site_transient( self::THROTTLE . $type ) ) {
 			return;
 		}
@@ -105,6 +110,11 @@ final class Sender {
 			case 'plugin_deactivated':
 				$body = __( 'Baltoro Secure My Site was deactivated. If you did not do this, someone may have access to your dashboard.', 'baltoro-secure-my-site' );
 				return self::text( __( 'Security plugin switched off', 'baltoro-secure-my-site' ), $site, $body, 'p' );
+			case 'vulnerable_found':
+				$count = max( 1, (int) ( $fields['serious'] ?? 1 ) );
+				/* translators: %d: number of plugins and themes. */
+				$body = sprintf( _n( '%d installed plugin or theme may have a serious security flaw. See what to update.', '%d installed plugins or themes may have serious security flaws. See what to update.', $count, 'baltoro-secure-my-site' ), $count );
+				return self::text( __( 'Known security flaw', 'baltoro-secure-my-site' ), $site, $body, 'v' );
 			default:
 				$blocked = (int) ( $fields['blocked'] ?? 0 );
 				$minutes = (int) ( $fields['minutes'] ?? 10 );

@@ -55,10 +55,16 @@ if ( is_multisite() ) {
 } else {
 	swph_uninstall_site();
 }
-foreach ( array( 'swph_device_salt', 'swph_2fa_totp', 'swph_2fa_totp_pending', 'swph_2fa_email_on', 'swph_2fa_backup', 'swph_2fa_email', 'swph_2fa_login', 'swph_2fa_email_ok', 'swph_pro_note_dismissed', 'swph_push_subs' ) as $swph_meta_key ) {
+// The activity log. A Pro add-on that is still installed shares it, and removes
+// it with its own clean-up, unless it was never turned on and so has none.
+$swph_pro_file = \SWPH\Log\LegacyPro::FOLDER . '/baltoro-secure-my-site-pro.php';
+if ( ! file_exists( WP_PLUGIN_DIR . '/' . $swph_pro_file ) || ! is_uninstallable_plugin( $swph_pro_file ) ) {
+	\SWPH\Log\Store::drop();
+}
+foreach ( array( 'swph_device_salt', 'swph_2fa_totp', 'swph_2fa_totp_pending', 'swph_2fa_email_on', 'swph_2fa_backup', 'swph_2fa_email', 'swph_2fa_login', 'swph_2fa_email_ok', 'swph_pro_note_dismissed', 'swph_push_subs', 'swph_leaked_password', 'swph_password_checked' ) as $swph_meta_key ) {
 	delete_metadata( 'user', 0, $swph_meta_key, '', true );
 }
-foreach ( array( 'swph_connect_beat', 'swph_alerts_digest', 'swph_alerts_weekly' ) as $swph_hook ) {
+foreach ( array( 'swph_connect_beat', 'swph_alerts_digest', 'swph_alerts_weekly', 'swph_vulns_pull', 'swph_vulns_soon' ) as $swph_hook ) {
 	wp_clear_scheduled_hook( $swph_hook );
 }
 

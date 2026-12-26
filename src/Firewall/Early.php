@@ -41,6 +41,22 @@ final class Early {
 	const GUARD = "<?php exit; ?>\n";
 
 	/**
+	 * Request header with a random token, sent by the plugin's own check that
+	 * the site's pages get through (SelfCheck).
+	 */
+	const CHECK_HEADER = 'X-SWPH-Check';
+
+	/**
+	 * Header on the block page that answers that token.
+	 */
+	const BLOCK_HEADER = 'X-SWPH-Blocked';
+
+	/**
+	 * Header that answers it when the firewall let the request through.
+	 */
+	const PASS_HEADER = 'X-SWPH-Checked';
+
+	/**
 	 * Largest queue file, in bytes. Matches past this are not recorded until
 	 * the plugin empties the queue.
 	 */
@@ -91,7 +107,7 @@ final class Early {
 			$script          = isset( $_SERVER['SCRIPT_FILENAME'] ) ? (string) $_SERVER['SCRIPT_FILENAME'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Compared only.
 			$config['entry'] = self::entry( $script, $core, $site );
 			// phpcs:ignore WordPress.Security.NonceVerification -- The firewall reads every request; it changes nothing.
-			self::check( $config, Snapshot::build( $_SERVER, $_GET, $_POST, $_COOKIE ), $dir, time() );
+			self::check( $config, Snapshot::build( $_SERVER, $_GET, $_POST, $_COOKIE, null, $_FILES ), $dir, time() );
 		} catch ( \Throwable $e ) {
 			return;
 		}
@@ -119,13 +135,15 @@ final class Early {
 			define( 'SWPH_FIREWALL_EARLY_CHECKED', (string) ( $config['hash'] ?? '' ) );
 		}
 		$ip = self::ip( $_SERVER, (string) $config['ip_header'], (array) $config['trusted'] );
-		if ( self::ip_in( $ip, (array) $config['allow'] ) ) {
+		if ( '' === self::check_token() && self::ip_in( $ip, (array) $config['allow'] ) ) {
 			return 'allowed';
 		}
 		$result = Engine::check( $request, (array) $config['rules'], true, $now );
 		$block  = 'on' === $config['mode'] ? $result['block'] : null;
 		$hits   = $result['log'];
-		if ( null !== $result['block'] && null === $block ) {
+		if ( null === $result['block'] ) {
+			self::mark_passed();
+		} elseif ( null === $block ) {
 			$hits[] = $result['block'];
 		}
 		if ( null === $block ) {
@@ -191,6 +209,36 @@ final class Early {
 	 */
 	public static function probe_reply( string $probe ): string {
 		return hash( 'sha256', 'swph-early|' . $probe );
+	}
+
+	/**
+	 * The token of a self-check request, or ''. Anyone can send one. All it
+	 * does is skip the allow list, since the site's own address may be on it,
+	 * and mark the answer.
+	 */
+	public static function check_token(): string {
+		$token = isset( $_SERVER['HTTP_X_SWPH_CHECK'] ) ? (string) $_SERVER['HTTP_X_SWPH_CHECK'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Checked on the next line.
+		return 1 === preg_match( '/^[A-Za-z0-9]{32}$/D', $token ) ? $token : '';
+	}
+
+	/**
+	 * The answer to a self-check token.
+	 *
+	 * @param string $token   Token.
+	 * @param bool   $blocked Whether the request was blocked.
+	 */
+	public static function check_reply( string $token, bool $blocked = true ): string {
+		return hash( 'sha256', ( $blocked ? 'swph-blocked|' : 'swph-checked|' ) . $token );
+	}
+
+	/**
+	 * Tell a self-check that the firewall found nothing to block.
+	 */
+	public static function mark_passed(): void {
+		$token = self::check_token();
+		if ( '' !== $token && ! headers_sent() ) {
+			header( self::PASS_HEADER . ': ' . self::check_reply( $token, false ) );
+		}
 	}
 
 	/**
@@ -397,6 +445,10 @@ final class Early {
 			header( 'Content-Type: text/html; charset=utf-8' );
 			header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
 			header( 'X-Robots-Tag: noindex' );
+			$token = self::check_token();
+			if ( '' !== $token ) {
+				header( self::BLOCK_HEADER . ': ' . self::check_reply( $token ) . ' ' . preg_replace( '/[^a-z0-9_-]/', '', $rule ) );
+			}
 		}
 		$ref = htmlspecialchars( $rule . ' ' . gmdate( 'Y-m-d H:i:s', $now ) . ' UTC', ENT_QUOTES, 'UTF-8' );
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $ref is escaped above; the rest is fixed text.

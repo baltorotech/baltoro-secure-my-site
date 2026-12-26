@@ -60,11 +60,12 @@ final class Firewall implements Module {
 	 */
 	public function register(): void {
 		add_filter( 'swph_setting_defaults', array( __CLASS__, 'defaults' ) );
+		add_action( 'init', array( RuleSet::class, 'start_watching' ) );
 	}
 
 	/**
-	 * Setting defaults. The firewall starts off; the setup screen and the
-	 * dashboard offer to turn it on.
+	 * Setting defaults. Off, so a site that updates never starts blocking by
+	 * itself. New installs store "on" when they are activated (SelfCheck).
 	 *
 	 * @param array $defaults Defaults.
 	 * @return array
@@ -115,16 +116,21 @@ final class Firewall implements Module {
 		self::$ran = true;
 
 		// phpcs:disable WordPress.Security.NonceVerification -- The firewall reads every request; it changes nothing.
-		$request = Snapshot::build( $_SERVER, $_GET, $_POST, $_COOKIE );
+		$request = Snapshot::build( $_SERVER, $_GET, $_POST, $_COOKIE, null, $_FILES );
 		// phpcs:enable
 		$ip = Request::ip();
-		if ( Request::ip_in( $ip, (array) Settings::get( 'firewall_allow_ips', array() ) ) ) {
+		// An older copy's Early class can be loaded already: see SelfCheck::unsupported().
+		$marks = method_exists( Early::class, 'mark_passed' );
+		if ( ! ( $marks && '' !== Early::check_token() ) && Request::ip_in( $ip, (array) Settings::get( 'firewall_allow_ips', array() ) ) ) {
 			return;
 		}
 
 		// Checked as a visitor first. Matches on requests that carry a login
 		// wait until WordPress knows who sent them.
 		$result = Engine::check( $request, RuleSet::active(), true, time() );
+		if ( $marks && null === $result['block'] ) {
+			Early::mark_passed();
+		}
 		if ( null === $result['block'] && array() === $result['log'] ) {
 			return;
 		}

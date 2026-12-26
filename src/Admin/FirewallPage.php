@@ -14,6 +14,7 @@ use SWPH\Firewall\Extended;
 use SWPH\Firewall\Firewall;
 use SWPH\Firewall\Log;
 use SWPH\Firewall\RuleSet;
+use SWPH\Firewall\SelfCheck;
 use SWPH\Module;
 use SWPH\Plugin;
 use SWPH\Request;
@@ -76,6 +77,22 @@ final class FirewallPage implements Module {
 			'base-null-crlf'      => __( 'Null bytes and header injection', 'baltoro-secure-my-site' ),
 			'base-scanners'       => __( 'Known attack tools', 'baltoro-secure-my-site' ),
 			'base-probe-files'    => __( 'Probes for config, backup and shell files', 'baltoro-secure-my-site' ),
+			'base-wp-roles'       => __( 'Changing a user\'s role through a form', 'baltoro-secure-my-site' ),
+			'base-wp-meta-key'    => __( 'Naming the setting that holds a user\'s role', 'baltoro-secure-my-site' ),
+			'base-wp-admin-role'  => __( 'Asking for the administrator role in a form', 'baltoro-secure-my-site' ),
+			'base-wp-options'     => __( 'Changing risky WordPress settings through a form', 'baltoro-secure-my-site' ),
+			'base-php-object'     => __( 'PHP objects in a form, link or cookie', 'baltoro-secure-my-site' ),
+			'base-php-form'       => __( 'Code injection: PHP code in a form', 'baltoro-secure-my-site' ),
+			'base-config-path'    => __( 'Reading wp-config.php by its path', 'baltoro-secure-my-site' ),
+			'base-config-form'    => __( 'Reading wp-config.php by its path, in a form', 'baltoro-secure-my-site' ),
+			'base-config-name'    => __( 'Reading wp-config.php by its name', 'baltoro-secure-my-site' ),
+			'base-cloud-metadata' => __( 'Reaching the server\'s private cloud address', 'baltoro-secure-my-site' ),
+			'base-upgrade-folder' => __( 'Running files from the WordPress upgrade folder', 'baltoro-secure-my-site' ),
+			'base-upload-code'    => __( 'Uploading a file the server could run', 'baltoro-secure-my-site' ),
+			'base-upload-double'  => __( 'Uploading a file with a hidden PHP ending', 'baltoro-secure-my-site' ),
+			'base-upload-rename'  => __( 'Naming an upload so the server could run it', 'baltoro-secure-my-site' ),
+			'base-upload-hidden'  => __( 'PHP code hidden inside an uploaded file', 'baltoro-secure-my-site' ),
+			'base-limits'         => __( 'Oversized requests that hide their contents', 'baltoro-secure-my-site' ),
 			'base-methods'        => __( 'Request methods used only for probing (TRACE, TRACK, DEBUG)', 'baltoro-secure-my-site' ),
 		);
 		$id   = (string) $rule['id'];
@@ -158,12 +175,18 @@ final class FirewallPage implements Module {
 		} else {
 			$state    = 'off';
 			$headline = __( 'The firewall is off', 'baltoro-secure-my-site' );
-			$text     = __( 'No request is checked. Choose "Block attacks" below to turn it on.', 'baltoro-secure-my-site' );
+			$text     = __( 'No request is checked. Turn it on to block attacks. It first tests that your own pages still open.', 'baltoro-secure-my-site' );
 		}
 
 		echo '<div class="swph-summary swph-fw-status swph-fw-status--' . esc_attr( $state ) . '" data-testid="swph-firewall-status" data-state="' . esc_attr( $active ? $mode : 'off' ) . '">';
 		echo '<div class="swph-summary__body"><p class="swph-summary__headline">' . esc_html( $headline ) . '</p>';
-		echo '<p class="swph-summary__text">' . esc_html( $text ) . '</p></div>';
+		echo '<p class="swph-summary__text">' . esc_html( $text ) . '</p>';
+		if ( $active ? 'on' !== $mode : ( Settings::module_enabled( 'firewall' ) && ! Plugin::in_recovery_mode() ) ) {
+			echo '<div class="swph-summary__actions">';
+			SelfCheck::button( 'on', __( 'Turn on the firewall', 'baltoro-secure-my-site' ), 'button-primary' );
+			echo '</div>';
+		}
+		echo '</div>';
 		// Zeros on a firewall that is off would read as "nothing attacked you", so
 		// the counts only show once it runs or has blocked something.
 		if ( 'off' !== $state || $blocked['week'] > 0 ) {
@@ -331,7 +354,7 @@ final class FirewallPage implements Module {
 	private function render_updates(): void {
 		$state = Updates::state();
 		$age   = Updates::age_days();
-		$error = (string) ( $state['error'] ?? '' );
+		$wrong = Updates::problem();
 		echo '<div class="swph-fw-updates" data-testid="swph-rules-status">';
 		if ( null === $age ) {
 			echo '<p>' . esc_html__( 'No rules have been downloaded yet. The first download happens within the hour, or now:', 'baltoro-secure-my-site' ) . '</p>';
@@ -340,8 +363,8 @@ final class FirewallPage implements Module {
 			/* translators: %s: date and time. */
 			echo '<p>' . esc_html( sprintf( __( 'Rules last updated %s.', 'baltoro-secure-my-site' ), $when ) ) . '</p>';
 		}
-		if ( '' !== $error && ( null === $age || $age >= Updates::STALE_DAYS || (int) ( $state['fails'] ?? 0 ) > 0 ) ) {
-			echo '<p class="swph-fw-error">' . esc_html( Updates::describe( $error ) ) . '</p>';
+		if ( '' !== $wrong ) {
+			echo '<p class="swph-fw-error">' . esc_html( $wrong ) . '</p>';
 		}
 		if ( (int) ( $state['refused'] ?? 0 ) > 0 ) {
 			/* translators: %d: number of rules. */
@@ -411,7 +434,7 @@ final class FirewallPage implements Module {
 	 */
 	private function render_rules( array $rules, array $off, int $now ): void {
 		echo Help::heading( 'h2', __( 'Rules', 'baltoro-secure-my-site' ), 'firewall', 'rules', 'firewall', 'swph-fw-rules' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
-		echo '<p class="description">' . esc_html__( 'Built-in rules check visitors and accounts that can\'t write posts, such as subscribers and customers. Updated rules target specific flaws in plugins and themes, and only watch for their first 7 days unless the flaw is being attacked.', 'baltoro-secure-my-site' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Built-in rules check visitors and accounts that can\'t write posts, such as subscribers and customers. A few that could match an unusual form watch for 7 days on your site before they block. Updated rules target specific flaws in plugins and themes, and only watch for their first 7 days unless the flaw is being attacked.', 'baltoro-secure-my-site' ) . '</p>';
 		if ( RuleSet::feeds_off() ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Downloaded rules are switched off in wp-config.php (SWPH_DISABLE_REMOTE_RULES). Only built-in rules run.', 'baltoro-secure-my-site' ) . '</p></div>';
 		}
@@ -429,6 +452,8 @@ final class FirewallPage implements Module {
 				$status = array( '', __( 'Off', 'baltoro-secure-my-site' ) );
 			} elseif ( 'log' === $rule['action'] ) {
 				$status = array( 'swph-pill--warn', __( 'Watch only', 'baltoro-secure-my-site' ) );
+			} elseif ( PHP_INT_MAX === (int) $rule['log_until'] ) {
+				$status = array( 'swph-pill--warn', __( 'Watches for 7 days once the firewall is on', 'baltoro-secure-my-site' ) );
 			} elseif ( \SWPH\Firewall\Rule::learning( $rule, $now ) ) {
 				/* translators: %s: date. */
 				$status = array( 'swph-pill--warn', sprintf( __( 'Watching until %s', 'baltoro-secure-my-site' ), wp_date( $format, (int) $rule['log_until'] ) ) );
@@ -476,16 +501,23 @@ final class FirewallPage implements Module {
 	public function save(): void {
 		Page::guard();
 		check_admin_referer( self::SAVE );
-		$mode = isset( $_POST['firewall_mode'] ) ? sanitize_key( wp_unslash( $_POST['firewall_mode'] ) ) : 'off';
-		Settings::set( 'firewall_mode', in_array( $mode, Firewall::MODES, true ) ? $mode : 'off' );
-
+		$mode   = isset( $_POST['firewall_mode'] ) ? sanitize_key( wp_unslash( $_POST['firewall_mode'] ) ) : 'off';
+		$mode   = in_array( $mode, Firewall::MODES, true ) ? $mode : 'off';
 		$ranges = isset( $_POST['firewall_allow_ips'] ) ? Page::ranges( sanitize_textarea_field( wp_unslash( $_POST['firewall_allow_ips'] ) ) ) : array();
 		Settings::set( 'firewall_allow_ips', $ranges );
 
 		Updates::set_enabled( ! empty( $_POST['rules_updates'] ) );
 		Updates::sync_schedule();
 
-		Page::flash( array( 'success' => __( 'Firewall settings saved.', 'baltoro-secure-my-site' ) ) );
+		$saved = __( 'Firewall settings saved.', 'baltoro-secure-my-site' );
+		if ( 'on' !== $mode ) {
+			Settings::set( 'firewall_mode', $mode );
+			SelfCheck::clear();
+		} elseif ( 'on' !== Firewall::mode() && SelfCheck::turn_on() && Firewall::active() ) {
+			// If the check fails, its own notice says why.
+			$saved .= ' ' . SelfCheck::success();
+		}
+		Page::flash( array( 'success' => $saved ) );
 		wp_safe_redirect( Page::url( Page::FIREWALL ) );
 		exit;
 	}
