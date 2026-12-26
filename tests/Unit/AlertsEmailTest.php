@@ -160,6 +160,20 @@ class AlertsEmailTest extends TestCase {
 		$this->assertSame( array(), Email::state()['queue'] );
 	}
 
+	public function test_known_flaws_are_urgent_only_when_serious() {
+		$this->ready();
+		Email::on_event( 'vulnerable_found', array( 'count' => 2, 'serious' => 0 ) );
+		$this->assertSame( array(), $this->mails );
+		Email::on_event( 'vulnerable_found', array( 'count' => 2, 'serious' => 1, 'plugin' => 'forms' ) );
+		$this->assertCount( 1, $this->mails );
+		$this->assertStringContainsString( '2 installed plugins or themes may be affected by known security flaws. 1 is rated high or critical.', $this->mails[0]['text'] );
+		$this->assertStringContainsString( 'Baltoro Security > Vulnerabilities', $this->mails[0]['text'] );
+		$this->assertStringNotContainsString( 'forms', $this->mails[0]['text'] );
+		// Within the hour the next one waits and is added up.
+		Email::on_event( 'vulnerable_found', array( 'count' => 1, 'serious' => 1 ) );
+		$this->assertSame( array( 'count' => 3, 'serious' => 1 ), Email::state()['queue'][0]['fields'] );
+	}
+
 	public function test_digest_by_ses_matches_the_worker_contract() {
 		$this->ready( 'ses' );
 		Email::on_event( 'login_lockouts', array( 'count' => 2 ) );

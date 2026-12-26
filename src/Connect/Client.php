@@ -32,7 +32,13 @@ final class Client {
 	const RULES = 'https://rules.baltorotech.com';
 
 	/**
-	 * Largest reply read, in bytes. The rules feed is the biggest (1 MB).
+	 * Largest reply decoded here, in bytes. Files from the rules host are
+	 * bigger, and are only decoded by the code that checks their signature.
+	 */
+	const MAX_ANSWER = 65536;
+
+	/**
+	 * Largest reply read, in bytes, unless the caller allows more. Fits the rules feed (1 MB).
 	 */
 	const MAX_BYTES = 1048577;
 
@@ -45,9 +51,10 @@ final class Client {
 	 * @param int        $timeout  Seconds.
 	 * @param bool       $blocking Whether to wait for the reply.
 	 * @param string     $base     self::BASE or self::RULES.
+	 * @param int        $max      Largest reply read, in bytes.
 	 * @return array{status:int,body:array,raw:string} Status 0 when nothing came back.
 	 */
-	public static function request( string $method, string $path, ?array $body = null, int $timeout = 10, bool $blocking = true, string $base = self::BASE ): array {
+	public static function request( string $method, string $path, ?array $body = null, int $timeout = 10, bool $blocking = true, string $base = self::BASE, int $max = self::MAX_BYTES ): array {
 		$none   = array(
 			'status' => 0,
 			'body'   => array(),
@@ -69,7 +76,7 @@ final class Client {
 			'X-Timestamp'  => $ts,
 			'X-Signature'  => self::sign( (string) $account['secret'], (string) $account['site_id'], $method, $host, $path, $ts, $payload ),
 		);
-		$result  = self::send( $method, $base . $path, $payload, $headers, $timeout, $blocking );
+		$result  = self::send( $method, $base . $path, $payload, $headers, $timeout, $blocking, $max );
 
 		// A refused key means the site was removed on our side or the key was
 		// replaced. Stop calling until the admin reconnects; nothing else changes.
@@ -156,16 +163,17 @@ final class Client {
 	 * @param array<string,string> $headers  Headers.
 	 * @param int                  $timeout  Seconds.
 	 * @param bool                 $blocking Whether to wait.
+	 * @param int                  $max      Largest reply read, in bytes.
 	 * @return array{status:int,body:array,raw:string}
 	 */
-	private static function send( string $method, string $url, string $payload, array $headers, int $timeout, bool $blocking ): array {
+	private static function send( string $method, string $url, string $payload, array $headers, int $timeout, bool $blocking, int $max = self::MAX_BYTES ): array {
 		$args = array(
 			'method'              => $method,
 			'timeout'             => max( 1, $timeout ),
 			'redirection'         => 0,
 			'sslverify'           => true,
 			'blocking'            => $blocking,
-			'limit_response_size' => self::MAX_BYTES,
+			'limit_response_size' => $max,
 			'user-agent'          => self::user_agent(),
 			'headers'             => $headers,
 		);
@@ -185,7 +193,7 @@ final class Client {
 			);
 		}
 		$raw  = (string) wp_remote_retrieve_body( $response );
-		$data = '' === $raw ? null : json_decode( $raw, true );
+		$data = '' === $raw || strlen( $raw ) > self::MAX_ANSWER ? null : json_decode( $raw, true );
 		return array(
 			'status' => (int) wp_remote_retrieve_response_code( $response ),
 			'body'   => is_array( $data ) ? $data : array(),

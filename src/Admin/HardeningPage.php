@@ -12,6 +12,7 @@ use SWPH\Hardening\Config;
 use SWPH\Hardening\Exposure;
 use SWPH\Hardening\Htaccess;
 use SWPH\Hardening\LoginUrl;
+use SWPH\Login\LeakedPasswords;
 use SWPH\Scan\CoreFiles;
 use SWPH\Settings;
 
@@ -27,7 +28,7 @@ final class HardeningPage {
 	/**
 	 * Simple on/off switches that are only settings.
 	 */
-	const TOGGLES = array( 'hide_rest_users', 'rest_login_only', 'block_author_scans', 'disable_pingbacks', 'disable_file_editor', 'force_ssl_admin', 'header_nosniff', 'header_referrer', 'header_frames', 'header_powered_by', 'header_hsts', 'header_hsts_subdomains', 'core_scan_daily' );
+	const TOGGLES = array( 'hide_rest_users', 'rest_login_only', 'block_author_scans', 'disable_pingbacks', 'disable_file_editor', 'force_ssl_admin', 'header_nosniff', 'header_referrer', 'header_frames', 'header_powered_by', 'header_hsts', 'header_hsts_subdomains', 'core_scan_daily', 'leaked_passwords' );
 
 	/**
 	 * Register form handlers.
@@ -93,7 +94,7 @@ final class HardeningPage {
 		Page::render_flash();
 		printf(
 			'<p class="swph-lede">%s <a href="%s">%s</a></p>',
-			esc_html__( 'Every protection the plugin adds, on one page. The dashboard shows which ones change your score.', 'baltoro-secure-my-site' ),
+			esc_html__( 'Every hardening switch, on one page. The dashboard shows which ones change your score.', 'baltoro-secure-my-site' ),
 			esc_url( Page::url( Page::SLUG ) ),
 			esc_html__( 'Back to the security score', 'baltoro-secure-my-site' )
 		);
@@ -134,7 +135,7 @@ final class HardeningPage {
 		$this->row( __( 'Usernames', 'baltoro-secure-my-site' ), 'swph-usernames', 'hide-wordpress-usernames' );
 		$this->toggle( 'hide_rest_users', __( 'Hide the REST API user list from visitors', 'baltoro-secure-my-site' ) );
 		$this->toggle( 'block_author_scans', __( 'Block ?author= scans, author sitemaps and author names in embeds', 'baltoro-secure-my-site' ) );
-		$this->toggle( 'rest_login_only', __( 'Close the whole REST API to visitors who are not logged in', 'baltoro-secure-my-site' ), __( 'Stricter. Some themes and plugins need the REST API for visitors; contact forms, WooCommerce checkout, Jetpack and embeds stay open.', 'baltoro-secure-my-site' ) );
+		$this->toggle( 'rest_login_only', __( 'Close the whole REST API to visitors who are not logged in', 'baltoro-secure-my-site' ), __( 'Stricter. Some themes and plugins need the REST API for visitors; contact forms, WooCommerce checkout, payment confirmations from PayPal and WooPayments, Jetpack and embeds stay open.', 'baltoro-secure-my-site' ) );
 		$this->end_row();
 
 		$this->row( __( 'Pingbacks', 'baltoro-secure-my-site' ), '', 'disable-pingbacks' );
@@ -176,6 +177,7 @@ final class HardeningPage {
 
 		$this->row( __( 'Accounts', 'baltoro-secure-my-site' ), 'swph-accounts' );
 		$this->toggle( 'lock_registration', __( 'Lock Membership and New User Default Role at their current values', 'baltoro-secure-my-site' ), __( 'Stops a plugin bug from opening sign-ups to new administrators. Unlock here before changing them under Settings > General.', 'baltoro-secure-my-site' ), true, 'lock-registration-settings' );
+		$this->toggle( 'leaked_passwords', __( 'Refuse passwords that have leaked in a data breach', 'baltoro-secure-my-site' ), __( 'Applies to every new password. Someone who can edit the site and already has a leaked password must use two-factor or reset it to log in on a new device. Asks Have I Been Pwned (api.pwnedpasswords.com) and sends only the first 5 characters of a hash, never the password, username or site address.', 'baltoro-secure-my-site' ), Settings::module_enabled( 'leaked_passwords' ) );
 		echo '<fieldset><legend><strong>' . esc_html__( 'Application passwords', 'baltoro-secure-my-site' ) . '</strong> ' . Help::icon( 'application-passwords', __( 'Application passwords', 'baltoro-secure-my-site' ), '', 'hardening' ) . '</legend>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		$modes   = array(
 			'all'   => __( 'Every account (WordPress default)', 'baltoro-secure-my-site' ),
@@ -243,6 +245,10 @@ final class HardeningPage {
 		$errors = array();
 		$https  = Config::https_ready();
 
+		// Before the loop below saves it, so it can tell when the check goes from off to on.
+		if ( ! empty( $input['leaked_passwords'] ) ) {
+			LeakedPasswords::turn_on();
+		}
 		foreach ( self::TOGGLES as $key ) {
 			$on = ! empty( $input[ $key ] );
 			if ( $on && ! $https && in_array( $key, array( 'force_ssl_admin', 'header_hsts', 'header_hsts_subdomains' ), true ) ) {

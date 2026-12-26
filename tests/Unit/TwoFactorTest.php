@@ -10,6 +10,7 @@ use SWPH\TwoFactor\EmailCode;
 use SWPH\TwoFactor\Manager;
 use SWPH\TwoFactor\Profile;
 use SWPH\TwoFactor\Totp;
+use SWPH\TwoFactor\UsersColumn;
 
 class TwoFactorTest extends TestCase {
 
@@ -143,7 +144,7 @@ class TwoFactorTest extends TestCase {
 	}
 
 	public function test_sealed_secrets_are_tied_to_their_account() {
-		require_once dirname( __DIR__, 2 ) . '/mu-plugin/swph-gate.php';
+		require_once dirname( __DIR__, 2 ) . '/mu-plugin/gate/swph-gate.php';
 		\SWPH_Gate_Enforcer::$runtime_key = str_repeat( 'k', 64 );
 		try {
 			$this->meta[1][ Account::TOTP ] = array( 'secret' => 'JBSWY3DPEHPK3PXP', 'last' => 0 );
@@ -180,6 +181,36 @@ class TwoFactorTest extends TestCase {
 		$new                  = $this->user( 3 );
 		$new->user_registered = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
 		$this->assertFalse( Account::needs_challenge( $new ) );
+	}
+
+	public function test_roles_on_other_network_sites_count() {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'plugin_basename' )->justReturn( 'x' );
+		Functions\when( 'is_plugin_active_for_network' )->justReturn( false );
+		Functions\when( 'maybe_unserialize' )->alias( static function ( $v ) { return is_string( $v ) ? unserialize( $v ) : $v; } );
+		$meta = array();
+		Functions\when( 'get_user_meta' )->alias( static function ( $id, $key = '' ) use ( &$meta ) { return '' === $key ? $meta : ''; } );
+		$had             = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb'] = (object) array( 'base_prefix' => 'wp_' );
+		$visitor         = $this->user( 5, array() );
+		$admin           = array( serialize( array( 'administrator' => true ) ) );
+
+		$this->assertFalse( Account::required( $visitor ), 'no role anywhere' );
+		$meta = array( 'wp_7_capabilities' => array( serialize( array( 'subscriber' => true ) ) ) );
+		$this->assertFalse( Account::required( $visitor ), 'a subscriber elsewhere' );
+		$meta['wp_12_capabilities'] = $admin;
+		$this->assertTrue( Account::required( $visitor ), 'an administrator of site 12' );
+		$meta = array( 'wp_capabilities' => $admin );
+		$this->assertTrue( Account::required( $visitor ), 'an administrator of the main site' );
+		foreach ( array( 'wp_7_capabilities' => array( serialize( array( 'administrator' => false ) ) ), 'other_7_capabilities' => $admin, 'wp_7_capabilities_old' => $admin, 'wp_8_capabilities' => array( '' ) ) as $key => $value ) {
+			$meta = array( $key => $value );
+			$this->assertFalse( @Account::required( $visitor ), $key );
+		}
+
+		Functions\when( 'is_multisite' )->justReturn( false );
+		$meta = array( 'wp_12_capabilities' => $admin );
+		$this->assertFalse( Account::required( $visitor ), 'single site' );
+		$GLOBALS['wpdb'] = $had;
 	}
 
 	public function test_grace_clock_does_not_restart_at_first_login() {
@@ -487,5 +518,35 @@ class TwoFactorTest extends TestCase {
 		);
 		( new Profile() )->save( new \WP_Error(), true, (object) array( 'ID' => 5 ) );
 		$this->assertNotNull( Account::totp_secret( 5 ) );
+	}
+
+	public function test_users_list_says_what_protects_each_login() {
+		$this->site[ Account::SINCE ] = time();
+		$this->assertSame( 'Not set up', UsersColumn::status( $this->user( 5, array( 'subscriber' ) ) ) );
+		$this->assertSame( 'Not set up', UsersColumn::status( $this->user( 6 ) ), 'an administrator inside the grace period' );
+		$this->site[ Account::SINCE ] = time() - 30 * DAY_IN_SECONDS;
+		$this->assertSame( 'Email codes', UsersColumn::status( $this->users[6] ), 'after it, codes go by email' );
+		$this->enrol_totp( 5 );
+		$this->assertSame( 'Authenticator app', UsersColumn::status( $this->users[5] ) );
+		Account::set_email( 5, true );
+		$this->assertSame( 'Authenticator app, email codes', UsersColumn::status( $this->users[5] ) );
+	}
+
+	public function test_users_column_is_only_for_people_who_manage_the_plugin() {
+		Functions\when( 'esc_html' )->returnArg();
+		$this->user( 5 );
+		$this->enrol_totp( 5 );
+		$column = new UsersColumn();
+		$this->assertSame( 'Baltoro 2FA', $column->add( array( 'email' => 'Email' ) )['swph_2fa'] );
+		$this->assertSame( 'Authenticator app', $column->cell( '', 'swph_2fa', 5 ) );
+		$this->assertSame( 'theirs', $column->cell( 'theirs', 'wfls_2fa_status', 5 ), 'other columns are left alone' );
+		$this->assertSame( '', $column->cell( '', 'swph_2fa', 99 ) );
+
+		Functions\when( 'current_user_can' )->alias( function ( $cap ) { return 'edit_user' !== $cap; } );
+		$this->assertSame( '', $column->cell( '', 'swph_2fa', 5 ), 'a network admin, to a site admin' );
+
+		Functions\when( 'current_user_can' )->justReturn( false );
+		$this->assertSame( array( 'email' => 'Email' ), $column->add( array( 'email' => 'Email' ) ) );
+		$this->assertSame( '', $column->cell( '', 'swph_2fa', 5 ) );
 	}
 }

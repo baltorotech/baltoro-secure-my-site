@@ -72,6 +72,7 @@ final class Manager implements Module {
 		Account::since();
 		// The profile section stays in recovery mode, so a locked-out admin can reset things.
 		( new Profile() )->register();
+		( new UsersColumn() )->register();
 		if ( Plugin::in_recovery_mode() ) {
 			return;
 		}

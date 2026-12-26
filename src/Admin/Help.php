@@ -25,12 +25,12 @@ final class Help {
 	 * Topic pages, grouped by the area they sit under on the site.
 	 */
 	const AREAS = array(
-		'wordpress-login-security'    => array( 'limit-login-attempts', 'cloudflare-real-visitor-ip', 'block-admin-username', 'custom-login-url' ),
+		'wordpress-login-security'    => array( 'limit-login-attempts', 'cloudflare-real-visitor-ip', 'block-admin-username', 'custom-login-url', 'login-captcha' ),
 		'wordpress-account-security'  => array( 'two-factor-authentication', 'application-passwords', 'force-https-admin' ),
 		'wordpress-admin-takeover'    => array( 'new-admin-approval', 'lock-registration-settings' ),
 		'wordpress-hardening'         => array( 'disable-xml-rpc', 'hide-wordpress-usernames', 'disable-file-editor', 'hide-php-errors', 'disable-pingbacks', 'firewall' ),
 		'wordpress-server-security'   => array( 'security-headers', 'htaccess-security-rules' ),
-		'wordpress-hack-detection'    => array( 'security-score', 'find-hidden-admin-accounts', 'wordpress-core-file-check', 'must-use-plugins-monitor', 'file-permissions-check', 'malware-scan' ),
+		'wordpress-hack-detection'    => array( 'security-score', 'find-hidden-admin-accounts', 'wordpress-core-file-check', 'must-use-plugins-monitor', 'file-permissions-check', 'malware-scan', 'vulnerable-plugin-alerts' ),
 		'wordpress-security-recovery' => array( 'recovery-mode', 'undo-and-rollback', 'get-help', 'plugin-auto-updates' ),
 	);
 

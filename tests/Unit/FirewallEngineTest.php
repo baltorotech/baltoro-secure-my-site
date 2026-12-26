@@ -130,6 +130,232 @@ class FirewallEngineTest extends TestCase {
 		);
 	}
 
+	/**
+	 * @dataProvider hidden_attacks
+	 */
+	public function test_attacks_can_not_hide_in_the_body( string $input, array $server, string $rule ): void {
+		$request = $this->request( array(), array(), array_merge( array( 'REQUEST_METHOD' => 'POST' ), $server ), array(), $input );
+		$this->assertSame( $rule, $this->blocked_by( $request ) );
+		$this->assertNull( $this->blocked_by( $request, false ), 'Not checked for people who can write posts.' );
+	}
+
+	public function hidden_attacks(): array {
+		$sqli = '1 union select user_pass from wp_users';
+		$form = 'id=' . rawurlencode( $sqli );
+		$json = array( 'CONTENT_TYPE' => 'application/json' );
+		return array(
+			'json over 1 MB'          => array( (string) json_encode( array( 'pad' => str_repeat( 'a', 1100000 ), 'id' => $sqli ) ), $json, 'base-sqli-union' ),
+			'json over the limit'     => array( '{"pad":"' . str_repeat( 'a', Snapshot::MAX_BODY ) . '","id":"' . $sqli . '"}', $json, 'base-limits' ),
+			'after 5,001 values'      => array( (string) json_encode( array( 'pad' => array_fill( 0, 5001, 1 ), 'id' => $sqli ) ), $json, 'base-sqli-union' ),
+			'after too many values'   => array( (string) json_encode( array( 'pad' => array_fill( 0, Snapshot::MAX_VALUES + 1, 1 ), 'id' => $sqli ) ), $json, 'base-limits' ),
+			'form sent with PUT'      => array( $form, array( 'REQUEST_METHOD' => 'PUT', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded; charset=UTF-8' ), 'base-sqli-union' ),
+			'form sent with PATCH'    => array( $form, array( 'REQUEST_METHOD' => 'PATCH', 'CONTENT_TYPE' => 'Application/X-WWW-Form-Urlencoded' ), 'base-sqli-union' ),
+			'form without a type'     => array( $form, array( 'REQUEST_METHOD' => 'PUT' ), 'base-sqli-union' ),
+			'method renamed'          => array( $form, array( 'REQUEST_METHOD' => 'GET', 'HTTP_X_HTTP_METHOD_OVERRIDE' => 'PUT', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded' ), 'base-sqli-union' ),
+			'form that is also json'  => array( '{"password":"&' . $form . '&"}', array( 'REQUEST_METHOD' => 'PUT', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded; a=json' ), 'base-sqli-union' ),
+			'behind a long comment'   => array( (string) json_encode( array( 'id' => '1 union/*' . str_repeat( 'a', 300000 ) . '*/select 1' ) ), $json, 'base-sqli-union' ),
+			'behind many stars'       => array( (string) json_encode( array( 'id' => '1 union/*' . str_repeat( '*', 300000 ) . '*/select 1' ) ), $json, 'base-sqli-union' ),
+			'type without a slash'    => array( $form, array( 'REQUEST_METHOD' => 'PUT', 'CONTENT_TYPE' => 'json' ), 'base-sqli-union' ),
+			'json with another type'  => array( '{"id":"' . $sqli . '"}', array( 'CONTENT_TYPE' => 'application/xml' ), 'base-sqli-union' ),
+			'empty json key'          => array( '{"id":"' . $sqli . '","":{"id":"ok"}}', $json, 'base-sqli-union' ),
+			'nested name twice'       => array( '{"id":{"b":"' . $sqli . '"},"id[b]":"ok"}', $json, 'base-sqli-union' ),
+			'password in empty key'   => array( '{"":{"password":"' . $sqli . '"}}', $json, 'base-sqli-union' ),
+			'json sent as text'       => array( '{"id":"' . $sqli . '"}', array( 'CONTENT_TYPE' => 'text/plain' ), 'base-sqli-union' ),
+			'escaped json as text'    => array( '{"id":"1 \\u0075nion select 1"}', array( 'CONTENT_TYPE' => 'text/plain;charset=UTF-8' ), 'base-sqli-union' ),
+		);
+	}
+
+	/**
+	 * @dataProvider normal_bodies
+	 */
+	public function test_normal_large_and_unusual_bodies_pass( string $input, array $server ): void {
+		$this->assertNull( $this->blocked_by( $this->request( array(), array(), array_merge( array( 'REQUEST_METHOD' => 'POST' ), $server ), array(), $input ) ) );
+	}
+
+	public function normal_bodies(): array {
+		return array(
+			'3 MB photo in json'   => array( (string) json_encode( array( 'image' => 'data:image/png;base64,' . base64_encode( str_repeat( "\x89PNG", 600000 ) ) ) ), array( 'CONTENT_TYPE' => 'application/json' ) ),
+			'webhook, 2,000 lines' => array( (string) json_encode( array( 'items' => array_fill( 0, 2000, array( 'sku' => 'A-1', 'qty' => 2 ) ) ) ), array( 'CONTENT_TYPE' => 'application/json; charset=utf-8' ) ),
+			'form sent with PUT'   => array( 'title=Union+Street&note=Select+gate+2', array( 'REQUEST_METHOD' => 'PUT', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded' ) ),
+			'plain text beacon'    => array( 'page=/shop&time=12', array( 'CONTENT_TYPE' => 'text/plain;charset=UTF-8' ) ),
+			'large file upload'    => array( str_repeat( 'x', Snapshot::MAX_BODY + 1 ), array( 'REQUEST_METHOD' => 'PUT', 'CONTENT_TYPE' => 'application/octet-stream' ) ),
+		);
+	}
+
+	public function test_password_fields_in_a_put_form_are_not_read(): void {
+		$request = $this->request( array(), array(), array( 'REQUEST_METHOD' => 'PUT', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded' ), array(), 'password=secret&email=a%40example.com' );
+		$this->assertSame( array( 'email' => 'a@example.com' ), $request['body'] );
+	}
+
+	/**
+	 * @dataProvider wordpress_attacks
+	 */
+	public function test_wordpress_attacks_match( array $request, string $rule ): void {
+		$this->assertSame( $rule, $this->blocked_by( $request ) );
+	}
+
+	public function wordpress_attacks(): array {
+		$json   = array( 'REQUEST_METHOD' => 'POST', 'CONTENT_TYPE' => 'application/json' );
+		$object = 'O:8:"stdClass":1:{s:1:"a";s:1:"b";}';
+		return array(
+			'capabilities in a form'    => array( $this->request( array(), array( 'wp_capabilities' => array( 'administrator' => '1' ) ) ), 'base-wp-roles' ),
+			'capabilities in capitals'  => array( $this->request( array(), array( 'wp_CapabiliTies' => 'x' ) ), 'base-wp-roles' ),
+			'capabilities with accents' => array( $this->request( array(), array( "wp_c\u{e0}pabilit\u{ee}es" => array( 'x' => '1' ) ) ), 'base-wp-roles' ),
+			'capabilities, own prefix'  => array( $this->request( array(), array( 'meta' => array( 'site7_capabilities' => array( 'administrator' => 'true' ) ) ) ), 'base-wp-roles' ),
+			'capabilities as meta key'  => array( $this->request( array(), array( 'meta_key' => 'wp_2_capabilities' ) ), 'base-wp-meta-key' ),
+			'capabilities, any accent'  => array( $this->request( array(), array( "wp_capabili\u{165}ies" => 'x' ) ), 'base-wp-roles' ),
+			'capabilities, soft hyphen' => array( $this->request( array(), array( "wp_capa\u{ad}bilities" => 'x' ) ), 'base-wp-roles' ),
+			'capabilities, hidden start' => array( $this->request( array(), array( "\u{ad}wp_capabilities" => 'x' ) ), 'base-wp-roles' ),
+			'capabilities, control'     => array( $this->request( array(), array(), $json, array(), '{"wp_capa\u0001bilities":"x"}' ), 'base-wp-roles' ),
+			'capabilities, full width'  => array( $this->request( array(), array( 'ｗｐ_ｃａｐａｂｉｌｉｔｉｅｓ' => 'x' ) ), 'base-wp-roles' ),
+			'role in padded json field' => array( $this->request( array(), array( 'data' => str_repeat( ' ', 90 ) . '{"role":"administrator"}' ) ), 'base-wp-admin-role' ),
+			'config through /proc'      => array( $this->request( array( 'file' => str_repeat( '/proc/self/root', 30 ) . '/srv/wp-config.php' ) ), 'base-config-path' ),
+			'capabilities, space'       => array( $this->request( array(), array(), $json, array(), '{"wp_capabilities ":{"x":1}}' ), 'base-wp-roles' ),
+			'admin role with padding'   => array( $this->request( array(), array( 'role' => ' administrator!' ) ), 'base-wp-admin-role' ),
+			'admin role in json field'  => array( $this->request( array(), array( 'data' => '{"user":{"role":"administrator"}}' ) ), 'base-wp-admin-role' ),
+			'escaped php object'        => array( $this->request( array(), array( 'data' => addslashes( $object ) ) ), 'base-php-object' ),
+			'broken base64 object'      => array( $this->request( array(), array( 'data' => '!' . base64_encode( $object ) ) ), 'base-php-object' ),
+			'long base64 object'        => array( $this->request( array(), array( 'data' => base64_encode( str_repeat( 'a', 90001 ) . ';' . $object ) ) ), 'base-php-object' ),
+			'config behind slashes'     => array( $this->request( array( 'file' => str_repeat( '/', 5000 ) . 'srv/wp-config.php' ) ), 'base-config-path' ),
+			'config path in a form'     => array( $this->request( array(), array( 'file' => '/srv/site/wp-config.php' ) ), 'base-config-form' ),
+			'upgrade behind dots'       => array( $this->request( array(), array(), array( 'REQUEST_URI' => '/wp-content/' . str_repeat( './', 300 ) . 'upgrade/x.php' ) ), 'base-upgrade-folder' ),
+			'cloud address with user'   => array( $this->request( array( 'url' => 'http://a@169.254.169.254./' ) ), 'base-cloud-metadata' ),
+			'sleep in if, in a link'    => array( $this->request( array( 'fields' => 'IF(COUNT(*)!=-2,(SLEEP(5)),0)' ) ), 'base-sqli-functions' ),
+			'sleep in if'               => array( $this->request( array(), array( 'fields' => 'IF(COUNT(*)!=-2,(SLEEP(5)),0)' ) ), 'base-sqli-form' ),
+			'admin role in json'        => array( $this->request( array(), array(), $json, array(), '{"user":{"roles":["administrator"]}}' ), 'base-wp-admin-role' ),
+			'admin role in a form'      => array( $this->request( array(), array( 'user_role' => 'administrator' ) ), 'base-wp-admin-role' ),
+			'default role'              => array( $this->request( array(), array( 'option_name' => 'default_role', 'option_value' => 'administrator' ) ), 'base-wp-options' ),
+			'open registration'         => array( $this->request( array(), array( 'settings' => array( 'users_can_register' => '1' ) ) ), 'base-wp-options' ),
+			'site address'              => array( $this->request( array(), array(), $json, array(), '{"options":{"siteurl":"https://evil.example"}}' ), 'base-wp-options' ),
+			'php object'                => array( $this->request( array(), array( 'data' => $object ) ), 'base-php-object' ),
+			'php object in base64'      => array( $this->request( array(), array(), array(), array( 'cart' => base64_encode( $object ) ) ), 'base-php-object' ),
+			'php object in an array'    => array( $this->request( array( 'd' => 'a:1:{i:0;' . $object . '}' ) ), 'base-php-object' ),
+			'php code in a form'        => array( $this->request( array(), array( 'x' => '<?php echo 1;' ) ), 'base-php-form' ),
+			'config by full path'       => array( $this->request( array( 'file' => '/home/site/public_html/wp-config.php' ) ), 'base-config-path' ),
+			'config past a filter'      => array( $this->request( array( 'file' => '....//....//wp-config.php' ) ), 'base-config-path' ),
+			'config by name'            => array( $this->request( array(), array( 'download' => 'wp-config.php' ) ), 'base-config-name' ),
+			'cloud address'             => array( $this->request( array( 'url' => 'http://169.254.169.254/latest/meta-data/' ) ), 'base-cloud-metadata' ),
+			'upgrade folder'            => array( $this->request( array(), array(), array( 'REQUEST_URI' => '/wp-content/upgrade/wordpress-7/wordpress/wp-admin/setup-config.php' ) ), 'base-upgrade-folder' ),
+			'sleep in a subselect'      => array( $this->request( array(), array( 'id' => '1 AND (SELECT 1 FROM (SELECT(SLEEP(5)))a)' ) ), 'base-sqli-form' ),
+			'1 and 1=1'                 => array( $this->request( array( 'id' => '1 and 1=1' ) ), 'base-sqli-tautology' ),
+			'chunked upload name'       => array( $this->request( array(), array( 'name' => 'shell.php' ) ), 'base-upload-rename' ),
+		);
+	}
+
+	/**
+	 * @dataProvider wordpress_normal
+	 */
+	public function test_normal_wordpress_forms_pass( array $request ): void {
+		$this->assertNull( $this->blocked_by( $request ) );
+	}
+
+	public function wordpress_normal(): array {
+		return array(
+			'job title'            => array( $this->request( array(), array( 'role' => 'Office Administrator', 'position' => 'administrator' ) ) ),
+			'customer sign-up'     => array( $this->request( array(), array( 'role' => 'customer', 'user_email' => 'a@example.com' ) ) ),
+			'product capabilities' => array( $this->request( array(), array( 'product_capabilities' => array( 'wifi', 'bluetooth' ), 'our_capabilities' => 'Printing' ) ) ),
+			'plain array'          => array( $this->request( array(), array( 'cart' => 'a:1:{s:3:"sku";s:3:"A-1";}' ) ) ),
+			'time in a message'    => array( $this->request( array(), array( 'message' => 'Our ratio is O:8 and C:11: see "notes":2: thanks' ) ) ),
+			'search for config'    => array( $this->request( array( 's' => 'wp-config.php' ) ) ),
+			'search for a path'    => array( $this->request( array( 'product_search' => '/wp-config.php' ) ) ),
+			'search for a key'     => array( $this->request( array( 's' => 'wp_capabilities' ) ) ),
+			'job role, capital'    => array( $this->request( array(), array( 'role' => 'Administrator' ) ) ),
+			'field names, Cyrillic' => array( $this->request( array(), array( 'имя_пользователя' => 'x', 'фио_руководителя' => 'x' ) ) ),
+			'field names, Asian'   => array( $this->request( array(), array( '氏名_ふりがなをにゅうりょく' => 'x', 'họ_tên_khách_hàng' => 'x' ) ) ),
+			'hours in a message'   => array( $this->request( array(), array( 'message' => 'My day: work (8), sleep (8), gym (1).' ) ) ),
+			'short tag by chance'  => array( $this->request( array(), array( 'photo' => 'data:image/jpeg;base64,' . base64_encode( "\x89ab<?=\x91\xf2\x03\x88\x01\x99zz" ) ) ) ),
+			'sleep in a message'   => array( $this->request( array(), array( 'message' => 'I lost (sleep (8 hours) and more), then sleep.' ) ) ),
+			'numbered password'    => array( $this->request( array(), array( 'user_password-9' => '<script>x' ) ) ),
+			'question on config'   => array( $this->request( array(), array( 'comment' => 'Where is /var/www/html/wp-config.php on my server?' ) ) ),
+			'link to a config doc' => array( $this->request( array(), array( 'url' => 'https://example.com/docs/wp-config.php' ) ) ),
+			'option in a shop'     => array( $this->request( array(), array( 'option_name' => 'colour', 'options' => array( 'size' => 'L', 'home' => array( 'x' => '' ) ) ) ) ),
+			'base64 photo'         => array( $this->request( array(), array( 'signature' => base64_encode( str_repeat( "\x89PNG\r\n", 300 ) ) ) ) ),
+			'search with numbers'  => array( $this->request( array( 's' => '2 and 3 = 5' ) ) ),
+			'person name'          => array( $this->request( array(), array( 'name' => 'Philip Phelps', 'file_name' => 'cv.pdf' ) ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider upload_names
+	 */
+	public function test_uploads_are_judged_by_name( $name, bool $blocked ): void {
+		$request = Snapshot::build( array( 'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/' ), array(), array( 'action' => 'x' ), array(), '', array( 'doc' => array( 'name' => $name, 'tmp_name' => is_array( $name ) ? array_fill( 0, count( $name ), '' ) : '' ) ) );
+		$this->assertSame( $blocked ? 'base-upload-code' : null, $this->blocked_by( $request ) );
+	}
+
+	public function upload_names(): array {
+		return array(
+			array( 'shell.php', true ),
+			array( 'shell.PhP7', true ),
+			array( 'Screenshot wp-login.php error.png', false ),
+			array( 'shell.phtml', true ),
+			array( 'shell.php ', true ),
+			array( "shell.php\0.jpg", true ),
+			array( 'shell.php%00.jpg', true ),
+			array( 'shell.php::$DATA', true ),
+			array( '.htaccess', true ),
+			array( '.user.ini', true ),
+			array( array( 'ok.jpg', 'shell.phar' ), true ),
+			array( 'photo.jpg', false ),
+			array( 'php-notes.pdf', false ),
+			array( 'my.phpstorm.settings.zip', false ),
+			array( 'report.final.v2.docx', false ),
+			array( array( 'a.png', 'b.heic' ), false ),
+		);
+	}
+
+	public function test_a_double_ending_watches_first(): void {
+		$request          = $this->request();
+		$request['files'] = array( 'file[doc]' => 'shell.php.jpg' );
+		$this->assertSame( 'base-upload-double', $this->blocked_by( $request ) );
+		$this->assertContains( 'base-upload-double', BaseRules::watched() );
+	}
+
+	public function test_php_inside_a_photo_is_only_logged(): void {
+		$request             = $this->request();
+		$request['filedata'] = array( 'file[doc]' => "\xff\xd8\xff <?php echo 1;" );
+		$result              = Engine::check( $request, BaseRules::compiled(), true, 1800000000 );
+		$this->assertNull( $result['block'] );
+		$this->assertSame( 'base-upload-hidden', $result['log'][0]['rule'] );
+	}
+
+	public function test_a_harmless_body_value_can_not_hide_the_one_in_the_link(): void {
+		$json = array( 'REQUEST_METHOD' => 'POST', 'CONTENT_TYPE' => 'application/json' );
+		$rule = Rule::compile( $this->feed_rule( array( 'action' => 'block', 'where' => array( 'params' => array( 'action' => '^bad_save$' ) ), 'targets' => array( 'param:file' ), 'pattern' => '\\.\\./' ), array( 'exploited' => true ) ), 'feed' );
+		$hit  = Engine::check( $this->request( array( 'action' => 'bad_save', 'file' => '../x' ), array(), $json, array(), '{"action":"fine","file":"fine"}' ), array( $rule ), true, 1800000000 );
+		$this->assertSame( 'param:file', $hit['block']['target'] ?? null );
+		$miss = Engine::check( $this->request( array( 'action' => 'other', 'file' => '../x' ), array(), $json, array(), '{"action":"fine","file":"fine"}' ), array( $rule ), true, 1800000000 );
+		$this->assertNull( $miss['block'] );
+	}
+
+	public function test_json_php_read_as_a_form_is_read_as_json_too(): void {
+		$body    = '{"id":"1 union select user_pass from wp_users"}';
+		$request = $this->request( array(), array( '{"id":"1_union_select_user_pass_from_wp_users"}' => '' ), array( 'CONTENT_TYPE' => 'application/x-www-form-urlencoded' ), array(), $body );
+		$this->assertSame( 'base-sqli-union', $this->blocked_by( $request ) );
+	}
+
+	public function test_a_name_sent_twice_is_checked_by_a_named_rule_both_times(): void {
+		$rule    = Rule::compile( $this->feed_rule( array( 'action' => 'block', 'targets' => array( 'param:file' ), 'pattern' => '\\.\\./' ), array( 'exploited' => true ) ), 'feed' );
+		$request = $this->request( array(), array(), array( 'REQUEST_METHOD' => 'PUT' ), array(), '{"a":"&file=fine&","file":"../x"}' );
+		$this->assertNotNull( Engine::check( $request, array( $rule ), true, 1800000000 )['block'] );
+	}
+
+	/**
+	 * @dataProvider schema_reads
+	 */
+	public function test_schema_rule_finds_password_reads( string $value ): void {
+		$this->assertSame( 'base-sqli-schema', $this->blocked_by( $this->request( array(), array( 'q' => $value ) ) ) );
+	}
+
+	public function schema_reads(): array {
+		return array(
+			array( '(select user_login from wp_users where user_pass like 0x24)' ),
+			array( '(select a from (select b from wp_users where user_pass is not null) t)' ),
+			array( 'select x from posts, users u where u.user_pass > 1' ),
+			array( 'select 1, (select 2) from users order by user_pass' ),
+		);
+	}
+
 	public function test_generic_rules_skip_logged_in_users(): void {
 		$request = $this->request( array(), array( 'content' => '<script>alert(1)</script>' ) );
 		$this->assertSame( 'base-xss-body', $this->blocked_by( $request, true ) );
@@ -240,10 +466,10 @@ class FirewallEngineTest extends TestCase {
 			'e modifier'          => $with( array( 'targets' => array( 'query' ), 'pattern' => 'x', 'flags' => 'e' ) ),
 			'backtick delimiter'  => $with( array( 'targets' => array( 'query' ), 'pattern' => 'a`e' ) ),
 			'broken regex'        => $with( array( 'targets' => array( 'query' ), 'pattern' => '(unclosed' ) ),
-			'unknown target'      => $with( array( 'targets' => array( 'files' ), 'pattern' => 'x' ) ),
+			'unknown target'      => $with( array( 'targets' => array( 'nowhere' ), 'pattern' => 'x' ) ),
 			'pattern no targets'  => $with( array( 'pattern' => 'x' ) ),
 			'matches everything'  => $with( array() ),
-			'unknown transform'   => $with( array( 'targets' => array( 'query' ), 'pattern' => 'x', 'transforms' => array( 'base64' ) ) ),
+			'unknown transform'   => $with( array( 'targets' => array( 'query' ), 'pattern' => 'x', 'transforms' => array( 'rot13' ) ) ),
 			'unknown method'      => $with( array( 'where' => array( 'methods' => array( 'BREW' ) ) ) ),
 			'bad action'          => $with( array( 'action' => 'redirect', 'targets' => array( 'query' ), 'pattern' => 'x' ) ),
 			'bad param name'      => $with( array( 'targets' => array( 'param:a b' ), 'pattern' => 'x' ) ),

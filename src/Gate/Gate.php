@@ -19,7 +19,7 @@ use SWPH\TwoFactor\BackupCodes;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Admin side of the approval gate. Enforcement lives in mu-plugin/swph-gate.php,
+ * Admin side of the approval gate. Enforcement lives in mu-plugin/gate/swph-gate.php,
  * which this module loads and also installs as a must-use plugin.
  *
  * - Turning approvals on needs the owner's authenticator code. It writes a signing
@@ -54,7 +54,7 @@ final class Gate implements Module {
 			return;
 		}
 		if ( ! class_exists( 'SWPH_Gate_Enforcer', false ) ) {
-			require_once SWPH_DIR . 'mu-plugin/swph-gate.php';
+			require_once SWPH_DIR . 'mu-plugin/gate/swph-gate.php';
 		}
 		// Once on, the gate can't be switched off from settings, which live in the
 		// database: the must-use plugin would keep enforcing with no page to approve from.
@@ -1007,7 +1007,7 @@ final class Gate implements Module {
 		$target = trailingslashit( WPMU_PLUGIN_DIR ) . self::MU_FILE;
 		$tmp    = $target . '.swph-tmp';
 		// phpcs:disable WordPress.WP.AlternativeFunctions -- Atomic copy of our own file.
-		if ( ! copy( SWPH_DIR . 'mu-plugin/' . self::MU_FILE, $tmp ) ) {
+		if ( ! copy( SWPH_DIR . 'mu-plugin/gate/' . self::MU_FILE, $tmp ) ) {
 			return false;
 		}
 		$ok = rename( $tmp, $target );
@@ -1026,7 +1026,7 @@ final class Gate implements Module {
 			return;
 		}
 		$target = trailingslashit( WPMU_PLUGIN_DIR ) . self::MU_FILE;
-		$source = SWPH_DIR . 'mu-plugin/' . self::MU_FILE;
+		$source = SWPH_DIR . 'mu-plugin/gate/' . self::MU_FILE;
 		if ( ! file_exists( $target ) || md5_file( $target ) !== md5_file( $source ) ) {
 			$this->install_mu_plugin();
 		}

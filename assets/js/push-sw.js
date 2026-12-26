@@ -9,6 +9,7 @@ var SWPH_PAGES = {
 	f: 'admin.php?page=swph-firewall',
 	h: 'admin.php?page=swph-hardening',
 	n: 'admin.php?page=swph-notifications',
+	v: 'admin.php?page=swph-vulns',
 	p: 'plugins.php',
 	D: 'network/admin.php?page=swph',
 	M: 'network/admin.php?page=swph-malware',
@@ -16,6 +17,7 @@ var SWPH_PAGES = {
 	F: 'network/admin.php?page=swph-firewall',
 	H: 'network/admin.php?page=swph-hardening',
 	N: 'network/admin.php?page=swph-notifications',
+	V: 'network/admin.php?page=swph-vulns',
 	P: 'network/plugins.php'
 };
 

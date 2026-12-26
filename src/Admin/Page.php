@@ -46,6 +46,16 @@ final class Page implements Module {
 	const MALWARE = 'swph-malware';
 
 	/**
+	 * Menu slug of the known flaws page.
+	 */
+	const VULNS = 'swph-vulns';
+
+	/**
+	 * Menu slug of the activity log.
+	 */
+	const ACTIVITY = 'swph-activity';
+
+	/**
 	 * Menu slug of the hidden Connect page.
 	 */
 	const CONNECT = 'swph-connect';
@@ -103,7 +113,7 @@ final class Page implements Module {
 	/**
 	 * Keep a message for the next page this user sees.
 	 *
-	 * @param array<string,string> $message Type ('success' or 'error') to text.
+	 * @param array<string,string> $message Type ('success', 'warning' or 'error') to text.
 	 */
 	public static function flash( array $message ): void {
 		set_transient( 'swph_flash_' . get_current_user_id(), $message, 5 * MINUTE_IN_SECONDS );
@@ -120,7 +130,7 @@ final class Page implements Module {
 		}
 		delete_transient( $key );
 		foreach ( $message as $type => $text ) {
-			printf( '<div class="notice notice-%1$s"><p>%2$s</p></div>', 'error' === $type ? 'error' : 'success', esc_html( (string) $text ) );
+			printf( '<div class="notice notice-%1$s"><p>%2$s</p></div>', in_array( $type, array( 'error', 'warning' ), true ) ? esc_attr( $type ) : 'success', esc_html( (string) $text ) );
 		}
 	}
 
@@ -213,8 +223,10 @@ final class Page implements Module {
 			echo '<div class="notice notice-success"><p>' . esc_html__( 'Settings saved.', 'baltoro-secure-my-site' ) . '</p></div>';
 		}
 		$this->render_network();
+		CaptchaSettings::render();
 		$this->render_updates();
 		\SWPH\Connect\Screen::settings_section();
+		\SWPH\Badge::settings_section();
 		echo Help::heading( 'h2', __( 'Start over', 'baltoro-secure-my-site' ), 'undo-and-rollback', 'start-over', 'settings', 'swph-reset' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="swph-danger" data-testid="swph-reset-form">';
 		echo '<input type="hidden" name="action" value="swph_reset" />';
@@ -346,8 +358,8 @@ final class Page implements Module {
 		echo '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html__( 'Automatic updates', 'baltoro-secure-my-site' ) . '</th><td>';
 		printf(
 			'<label><input type="checkbox" name="swph_auto_update" value="1" %1$s data-testid="swph-auto-update" /> %2$s</label>',
-			checked( AutoUpdates::on(), true, false ),
-			esc_html__( 'Keep Baltoro Secure My Site updated automatically', 'baltoro-secure-my-site' )
+			checked( AutoUpdates::own_on(), true, false ),
+			esc_html( AutoUpdates::label() )
 		);
 		echo '<p class="description">' . esc_html__( 'WordPress installs new versions of this plugin soon after they come out, and emails you when it does. Security fixes reach your site without waiting for you. This is the same switch as "Enable auto-updates" on the Plugins screen.', 'baltoro-secure-my-site' ) . '</p>';
 		echo '</td></tr></table>';

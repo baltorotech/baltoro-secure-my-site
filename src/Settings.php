@@ -104,10 +104,24 @@ final class Settings {
 	}
 
 	/**
-	 * Reset every setting to its default.
+	 * Put every setting back to how it was when the plugin was installed.
 	 */
 	public static function reset(): void {
-		self::write( array() );
+		/**
+		 * Filters the settings a reset stores: the ones a new install starts
+		 * with where they differ from the defaults.
+		 *
+		 * @param array $settings Map of setting key to value.
+		 */
+		$initial = apply_filters( 'swph_settings_initial', array() );
+		$initial = is_array( $initial ) ? array_intersect_key( $initial, self::defaults() ) : array();
+		/**
+		 * Filters settings a reset keeps, because the current user may not
+		 * change them.
+		 *
+		 * @param array<string,mixed> $kept Setting key => value.
+		 */
+		self::write( array_merge( $initial, (array) apply_filters( 'swph_reset_kept_settings', array() ) ) );
 		do_action( 'swph_settings_reset' );
 	}
 
@@ -129,6 +143,31 @@ final class Settings {
 	 */
 	public static function flush(): void {
 		self::$cache = null;
+	}
+
+	/**
+	 * Read settings again from the database, past WordPress's own cache for
+	 * this request. For code that waited on something slow, during which
+	 * another request may have saved.
+	 */
+	public static function refresh(): void {
+		self::forget_cached( self::OPTION );
+		self::flush();
+	}
+
+	/**
+	 * Drop one of our options from WordPress's cache, wherever it is stored.
+	 *
+	 * @param string $option Option name.
+	 */
+	public static function forget_cached( string $option ): void {
+		if ( self::is_network() ) {
+			wp_cache_delete( get_current_network_id() . ':' . $option, 'site-options' );
+			return;
+		}
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( $option, 'options' );
 	}
 
 	/**

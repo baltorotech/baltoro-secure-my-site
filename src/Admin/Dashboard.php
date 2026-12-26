@@ -9,8 +9,11 @@ namespace SWPH\Admin;
 
 use SWPH\Connect\Connect;
 use SWPH\Connect\Screen;
+use SWPH\Firewall\Firewall;
+use SWPH\Firewall\SelfCheck;
 use SWPH\Hardening\Fixes;
 use SWPH\Hardening\Htaccess;
+use SWPH\Hardening\Permissions;
 use SWPH\Score\Checks;
 use SWPH\Score\Score;
 
@@ -33,6 +36,7 @@ final class Dashboard {
 		add_action( 'admin_post_swph_fix', array( $this, 'handle_fix' ) );
 		add_action( 'admin_post_swph_setup', array( $this, 'handle_setup' ) );
 		add_action( 'admin_init', array( $this, 'activation_redirect' ) );
+		ThemesCleanup::register();
 	}
 
 	/**
@@ -68,6 +72,8 @@ final class Dashboard {
 		echo '<div class="wrap swph">';
 		if ( 'setup' === $view ) {
 			$this->render_setup();
+		} elseif ( 'themes' === $view ) {
+			ThemesCleanup::render();
 		} else {
 			$this->render_dashboard();
 		}
@@ -101,8 +107,8 @@ final class Dashboard {
 	}
 
 	/**
-	 * Status words. They read as a verdict on the check's title, which names the
-	 * safe state ("The file editor is off"), so a failing row says what to do.
+	 * Status words. A check that needs work has a title that names the problem
+	 * ("The file editor is on"), see Checks::when_open().
 	 *
 	 * @return array<string,string>
 	 */
@@ -246,9 +252,18 @@ final class Dashboard {
 				// Browsers keep HSTS for a year, so it is switched on next to its warning, not in one click.
 				$this->action_link( Page::url( Page::HARDENING ) . '#swph-headers', __( 'Review', 'baltoro-secure-my-site' ), $title );
 			} elseif ( is_string( $fix ) && isset( $fixes[ $fix ] ) && $fixes[ $fix ]['available'] ) {
-				$this->fix_button( $fix, 'core_scan' === $fix ? __( 'Check now', 'baltoro-secure-my-site' ) : ( 'mu_review' === $fix ? __( 'Mark as reviewed', 'baltoro-secure-my-site' ) : __( 'Fix', 'baltoro-secure-my-site' ) ), $title );
+				$words = array(
+					'core_scan'   => __( 'Check now', 'baltoro-secure-my-site' ),
+					'mu_review'   => __( 'Mark as reviewed', 'baltoro-secure-my-site' ),
+					'firewall_on' => __( 'Turn on', 'baltoro-secure-my-site' ),
+				);
+				$this->fix_button( $fix, $words[ $fix ] ?? __( 'Fix', 'baltoro-secure-my-site' ), $title );
 			} elseif ( isset( $link['url'], $link['label'] ) ) {
 				$this->action_link( (string) $link['url'], (string) $link['label'], '' );
+			} elseif ( Checks::FAIL === $status || Checks::WARN === $status ) {
+				echo '<span class="swph-checks__manual">' . esc_html__( 'Fix by hand', 'baltoro-secure-my-site' ) . '</span>';
+			} elseif ( isset( $check['undo'], $fixes[ $check['undo'] ] ) && $fixes[ $check['undo'] ]['available'] ) {
+				$this->fix_button( (string) $check['undo'], __( 'Undo', 'baltoro-secure-my-site' ), $title );
 			}
 			echo '</td></tr>';
 		}
@@ -297,7 +312,12 @@ final class Dashboard {
 		$fix = isset( $_POST['fix'] ) ? sanitize_key( wp_unslash( $_POST['fix'] ) ) : '';
 		check_admin_referer( 'swph_fix_' . $fix );
 		$result = Fixes::apply( $fix );
-		Page::flash( is_wp_error( $result ) ? array( 'error' => $result->get_error_message() ) : array( 'success' => __( 'Done. Your score is updated below.', 'baltoro-secure-my-site' ) ) );
+		$notes  = array(
+			'close_files'         => __( 'Done. Only your site\'s own account and its server group can change those files now. Your score is updated below.', 'baltoro-secure-my-site' ),
+			'protect_config'      => __( 'Done. Your site still loads, and your score is updated below. To undo this, open the finished checks under WordPress settings and files.', 'baltoro-secure-my-site' ),
+			'protect_config_undo' => __( 'The old permissions are back.', 'baltoro-secure-my-site' ),
+		);
+		Page::flash( is_wp_error( $result ) ? array( Permissions::partly_done( $result ) ? 'warning' : 'error' => $result->get_error_message() ) : array( 'success' => $notes[ $fix ] ?? __( 'Done. Your score is updated below.', 'baltoro-secure-my-site' ) ) );
 		wp_safe_redirect( Page::url( Page::SLUG ) );
 		exit;
 	}
@@ -362,6 +382,9 @@ final class Dashboard {
 		if ( array() !== $offered ) {
 			echo '<p class="swph-summary__text">' . esc_html__( 'These settings are safe for almost every site. Untick any you are unsure about; you can change each one later under Baltoro Security > Hardening.', 'baltoro-secure-my-site' ) . '</p>';
 		}
+		if ( SelfCheck::started_on() && Firewall::active() && 'on' === Firewall::mode() ) {
+			echo '<p class="swph-summary__text" data-testid="swph-setup-firewall">' . esc_html__( 'The firewall is already on and blocking attacks. You can switch it to watch-only under Baltoro Security > Firewall.', 'baltoro-secure-my-site' ) . '</p>';
+		}
 		echo '</div></div>';
 
 		if ( array() !== $offered ) {
@@ -383,6 +406,8 @@ final class Dashboard {
 					$note = '';
 					if ( $fix['writes'] ) {
 						$note = __( 'Changes a file. Undone automatically if the site stops loading.', 'baltoro-secure-my-site' );
+					} elseif ( 'close_files' === $id ) {
+						$note = __( 'WordPress keeps its own access. If you upload with a separate FTP account, check afterwards that it still works.', 'baltoro-secure-my-site' );
 					} elseif ( 'header_hsts' === $id ) {
 						$note = __( 'Browsers remember this for a year. Leave it off unless every page and subdomain works over HTTPS.', 'baltoro-secure-my-site' );
 					}
@@ -452,6 +477,7 @@ final class Dashboard {
 		$before  = isset( $_POST['before'] ) ? absint( $_POST['before'] ) : 0;
 		$offered = $this->offered();
 		$errors  = array();
+		$partly  = '';
 		$rules   = array();
 		foreach ( $chosen as $id ) {
 			if ( ! isset( $offered[ $id ] ) ) {
@@ -463,7 +489,9 @@ final class Dashboard {
 				continue;
 			}
 			$result = Fixes::apply( $id );
-			if ( is_wp_error( $result ) ) {
+			if ( Permissions::partly_done( $result ) ) {
+				$partly = $offered[ $id ]['label'] . ': ' . $result->get_error_message();
+			} elseif ( is_wp_error( $result ) ) {
 				$errors[] = $offered[ $id ]['label'] . ': ' . $result->get_error_message();
 			}
 		}
@@ -474,7 +502,11 @@ final class Dashboard {
 			}
 		}
 		update_option( self::SETUP_DONE, time(), false );
-		Page::flash( array() === $errors ? array( 'success' => __( 'Your settings are on.', 'baltoro-secure-my-site' ) ) : array( 'error' => implode( ' ', $errors ) ) );
+		$flash = array() === $errors ? array( 'success' => __( 'Your settings are on.', 'baltoro-secure-my-site' ) ) : array( 'error' => implode( ' ', $errors ) );
+		if ( '' !== $partly ) {
+			$flash['warning'] = $partly;
+		}
+		Page::flash( $flash );
 		wp_safe_redirect( add_query_arg( 'before', $before, self::setup_url() ) );
 		exit;
 	}

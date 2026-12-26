@@ -16,7 +16,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Each fix has an ID, a label, whether the setup screen ticks it by default, and
  * whether it can be used on this site. Applying one only changes our own
- * settings, except the .htaccess and debug fixes, which go through the safe writer.
+ * settings, except the .htaccess and debug fixes, which go through the safe
+ * writer, the file permission fixes, and default_role, which is WordPress's own.
  */
 final class Fixes {
 
@@ -39,7 +40,14 @@ final class Fixes {
 			'disable_file_editor' => array( __( 'Turn off the theme and plugin file editor', 'baltoro-secure-my-site' ), true, true, false ),
 			'hide_errors'         => array( __( 'Hide PHP errors from visitors (adds WP_DEBUG_DISPLAY to wp-config.php)', 'baltoro-secure-my-site' ), true, Config::errors_shown(), true ),
 			'force_ssl_admin'     => array( __( 'Use HTTPS for logins and the admin area', 'baltoro-secure-my-site' ), true, $https, false ),
+			// Offered only where the check found a problem PHP can fix itself.
+			'close_files'         => array( __( 'Stop everyone else on the server changing your files', 'baltoro-secure-my-site' ), true, Permissions::apply_here(), false ),
+			'protect_config'      => array( __( 'Stop other accounts on the server reading wp-config.php', 'baltoro-secure-my-site' ), false, Permissions::apply_here(), true ),
+			'protect_config_undo' => array( __( 'Put wp-config.php\'s old permissions back', 'baltoro-secure-my-site' ), false, Permissions::can_undo_config(), false ),
+			'default_role'        => array( __( 'Give new sign-ups the Subscriber role', 'baltoro-secure-my-site' ), true, ! is_multisite() && Accounts::basic_role( 'subscriber' ), false ),
 			'lock_registration'   => array( __( 'Lock the sign-up settings so a plugin bug can\'t open them', 'baltoro-secure-my-site' ), true, true, false ),
+			// Never ticked for the admin: it asks an outside service.
+			'leaked_passwords'    => array( __( 'Refuse passwords that have leaked in a data breach (asks Have I Been Pwned, sending only 5 characters of a hash, never the password)', 'baltoro-secure-my-site' ), false, Settings::module_enabled( 'leaked_passwords' ), false ),
 			'app_passwords_limit' => array( __( 'Allow application passwords only for roles that already use them', 'baltoro-secure-my-site' ), false, true, false ),
 			'header_basic'        => array( __( 'Send nosniff and Referrer-Policy headers, and hide X-Powered-By', 'baltoro-secure-my-site' ), true, true, false ),
 			'header_frames'       => array( __( 'Stop other sites showing yours in a frame (clickjacking)', 'baltoro-secure-my-site' ), true, true, false ),
@@ -47,7 +55,7 @@ final class Fixes {
 			'mu_review'           => array( __( 'Mark the current must-use plugins and drop-ins as reviewed', 'baltoro-secure-my-site' ), false, true, false ),
 			'core_scan'           => array( __( 'Check core files against WordPress.org now', 'baltoro-secure-my-site' ), false, true, false ),
 			// Never ticked for the admin: updating a plugin is their call.
-			'auto_update_self'    => array( __( 'Keep Baltoro Secure My Site updated automatically', 'baltoro-secure-my-site' ), false, AutoUpdates::allowed() && AutoUpdates::can_change(), false ),
+			'auto_update_self'    => array( AutoUpdates::label(), false, AutoUpdates::allowed() && AutoUpdates::can_change(), false ),
 		);
 		foreach ( Htaccess::labels() as $rule => $label ) {
 			$fixes[ 'htaccess_' . $rule ] = array( $label, true, $htaccess, true );
@@ -97,7 +105,18 @@ final class Fixes {
 				}
 				return true;
 			case 'firewall_on':
-				Settings::set( 'firewall_mode', 'on' );
+				return \SWPH\Firewall\SelfCheck::turn_on() ? true : new \WP_Error( 'swph_firewall_check', __( 'The firewall is watching, not blocking, because a test of your site didn\'t pass. The note at the top of this page says why.', 'baltoro-secure-my-site' ) );
+			case 'close_files':
+				return Permissions::close();
+			case 'protect_config':
+				return Permissions::protect_config();
+			case 'protect_config_undo':
+				return Permissions::undo_config();
+			case 'default_role':
+				update_option( 'default_role', 'subscriber' );
+				return true;
+			case 'leaked_passwords':
+				\SWPH\Login\LeakedPasswords::turn_on();
 				return true;
 			case 'xmlrpc_off':
 				Settings::set( 'xmlrpc_mode', 'off' );

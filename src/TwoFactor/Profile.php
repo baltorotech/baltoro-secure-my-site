@@ -8,6 +8,7 @@
 namespace SWPH\TwoFactor;
 
 use SWPH\Admin\Help;
+use SWPH\Admin\Overlap;
 use SWPH\Admin\Page;
 use SWPH\Playground;
 
@@ -109,7 +110,8 @@ final class Profile {
 			return;
 		}
 		$self = get_current_user_id() === $user->ID;
-		echo Help::heading( 'h2', __( 'Two-factor login', 'baltoro-secure-my-site' ), 'two-factor-authentication', '', 'profile', 'swph-2fa' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
+		echo Help::heading( 'h2', __( 'Two-factor login by Baltoro Secure My Site', 'baltoro-secure-my-site' ), 'two-factor-authentication', '', 'profile', 'swph-2fa' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in Help::icon().
+		Overlap::login_note();
 		wp_nonce_field( self::NONCE . $user->ID, '_swph_2fa_nonce' );
 
 		$new_codes = $self ? get_transient( self::NEW_CODES . $user->ID ) : false;

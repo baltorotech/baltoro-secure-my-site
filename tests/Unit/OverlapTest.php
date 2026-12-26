@@ -49,4 +49,30 @@ class OverlapTest extends TestCase {
 		Overlap::render( 'firewall' );
 		$this->assertSame( '', ob_get_clean() );
 	}
+
+	public function test_no_login_note_without_wordfence() {
+		$this->assertFalse( Overlap::wordfence_login() );
+		ob_start();
+		Overlap::login_note();
+		$this->assertSame( '', ob_get_clean() );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_login_note_with_the_separate_login_security_plugin() {
+		define( 'WORDFENCE_LS_VERSION', '1.1.15' );
+		Functions\when( 'esc_html__' )->returnArg();
+		Functions\when( 'is_multisite' )->justReturn( false );
+		Functions\when( 'current_user_can' )->justReturn( false );
+		ob_start();
+		Overlap::login_note();
+		$this->assertSame( '', ob_get_clean(), 'not for people who don\'t manage the plugin' );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$this->assertFalse( Overlap::wordfence(), 'no firewall or scan to overlap with' );
+		ob_start();
+		Overlap::login_note();
+		$this->assertStringContainsString( 'You only need one of the two', ob_get_clean() );
+	}
 }

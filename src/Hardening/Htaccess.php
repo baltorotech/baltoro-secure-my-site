@@ -1,6 +1,6 @@
 <?php
 /**
- * The .htaccess rules: no PHP in uploads or wp-includes, protected files, no
+ * The .htaccess rules: no PHP in uploads, wp-content/upgrade or wp-includes, protected files, no
  * folder listings, and no exposed backups, logs, .git or .env.
  *
  * @package SWPH
@@ -28,7 +28,7 @@ final class Htaccess {
 	/**
 	 * Rule IDs in the order they are written.
 	 */
-	const RULES = array( 'uploads_php', 'includes_php', 'sensitive_files', 'no_listing', 'exposed_files' );
+	const RULES = array( 'uploads_php', 'upgrade_php', 'includes_php', 'sensitive_files', 'no_listing', 'exposed_files' );
 
 	/**
 	 * File types PHP runs as on common hosts.
@@ -53,6 +53,7 @@ final class Htaccess {
 	public static function labels(): array {
 		return array(
 			'uploads_php'     => __( 'Block PHP files in the uploads folder', 'baltoro-secure-my-site' ),
+			'upgrade_php'     => __( 'Block PHP files in wp-content/upgrade, where updates are unpacked', 'baltoro-secure-my-site' ),
 			'includes_php'    => __( 'Block direct access to PHP files in wp-includes', 'baltoro-secure-my-site' ),
 			'sensitive_files' => __( 'Protect wp-config.php, .htaccess, readme.html, license.txt and install.php', 'baltoro-secure-my-site' ),
 			'no_listing'      => __( 'Turn off folder listings', 'baltoro-secure-my-site' ),
@@ -87,21 +88,35 @@ final class Htaccess {
 	}
 
 	/**
+	 * A rule that refuses PHP files anywhere under a folder.
+	 *
+	 * @param string|null $folder Folder relative to .htaccess, with a trailing slash.
+	 */
+	private static function no_php( ?string $folder ): string {
+		if ( null === $folder || '' === $folder ) {
+			return '';
+		}
+		return "<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule ^" . self::pattern( $folder ) . '.*\.(?:' . self::PHP_TYPES . ')(?:/|$) - [NC,F,L]' . "\n</IfModule>";
+	}
+
+	/**
 	 * The rules text for one rule.
 	 *
 	 * @param string      $rule     Rule ID.
 	 * @param string|null $uploads  Uploads folder relative to .htaccess, if inside it.
 	 * @param string|null $includes WordPress folder relative to .htaccess, if inside it.
 	 * @param bool        $network  Whether this is a multisite network.
+	 * @param string|null $upgrade  The wp-content/upgrade folder relative to .htaccess, if inside it.
 	 */
-	public static function rule( string $rule, ?string $uploads, ?string $includes, bool $network = false ): string {
+	public static function rule( string $rule, ?string $uploads, ?string $includes, bool $network = false, ?string $upgrade = null ): string {
 		$deny = "<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder allow,deny\n\tDeny from all\n</IfModule>";
 		switch ( $rule ) {
 			case 'uploads_php':
-				if ( null === $uploads || '' === $uploads ) {
-					return '';
-				}
-				return "<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule ^" . self::pattern( $uploads ) . '.*\.(?:' . self::PHP_TYPES . ')(?:/|$) - [NC,F,L]' . "\n</IfModule>";
+				return self::no_php( $uploads );
+			case 'upgrade_php':
+				// WordPress unpacks updates here and loads them from PHP, never over
+				// the web. wp-admin/upgrade.php is another path and stays open.
+				return self::no_php( $upgrade );
 			case 'includes_php':
 				// Multisite networks set up before WordPress 3.5 serve files through wp-includes/ms-files.php.
 				if ( null === $includes || $network ) {
@@ -139,15 +154,17 @@ final class Htaccess {
 		$base     = self::base_dir();
 		$uploads  = null;
 		$includes = null;
+		$upgrade  = null;
 		if ( null !== $base ) {
 			$upload_dir = wp_upload_dir( null, false );
 			$uploads    = empty( $upload_dir['basedir'] ) ? null : self::relative( (string) $upload_dir['basedir'], $base );
 			$includes   = self::relative( ABSPATH, $base );
+			$upgrade    = self::relative( WP_CONTENT_DIR . '/upgrade', $base );
 		}
 		$parts = array();
 		foreach ( self::RULES as $rule ) {
 			if ( in_array( $rule, $rules, true ) ) {
-				$text = self::rule( $rule, $uploads, $includes, is_multisite() );
+				$text = self::rule( $rule, $uploads, $includes, is_multisite(), $upgrade );
 				if ( '' !== $text ) {
 					$parts[] = '# ' . $rule . "\n" . $text;
 				}
@@ -272,7 +289,10 @@ final class Htaccess {
 		$uploads    = wp_parse_url( (string) $upload_dir['baseurl'], PHP_URL_PATH );
 		$home       = is_string( $home ) ? $home : '/';
 		$uploads    = is_string( $uploads ) ? trailingslashit( $uploads ) : '/wp-content/uploads/';
+		$upgrade    = wp_parse_url( content_url( 'upgrade/' ), PHP_URL_PATH );
+		$upgrade    = is_string( $upgrade ) ? $upgrade : '/wp-content/upgrade/';
 		return "location ~* ^{$uploads}.*\\.(?:" . self::PHP_TYPES . ")$ { deny all; }\n"
+			. "location ~* ^{$upgrade}.*\\.(?:" . self::PHP_TYPES . ")(?:/|$) { deny all; }\n"
 			. "location ~* ^{$home}wp-includes/[^/]+\\.php$ { deny all; }\n"
 			. "location ~* /(?:wp-config\\.php|readme\\.html|license\\.txt|debug\\.log)$ { deny all; }\n"
 			. "location ~* \\.(?:sql|bak|backup|old|orig|swp|log)$ { deny all; }\n"

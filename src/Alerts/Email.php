@@ -74,7 +74,7 @@ final class Email implements Module {
 	/**
 	 * Types sent at once. The rest go into the daily digest.
 	 */
-	const URGENT = array( 'malware_found', 'admin_created', 'protection_off', 'plugin_deactivated' );
+	const URGENT = array( 'malware_found', 'admin_created', 'protection_off', 'plugin_deactivated', 'vulnerable_found' );
 
 	/**
 	 * Fields allowed for each type, as in the Worker's ALERT_FIELDS:
@@ -90,6 +90,10 @@ final class Email implements Module {
 		'login_lockouts'     => array( 'count' => 'count' ),
 		'protection_off'     => array( 'key' => 'key' ),
 		'plugin_deactivated' => array(),
+		'vulnerable_found'   => array(
+			'count'   => 'count',
+			'serious' => 'count',
+		),
 	);
 
 	/**
@@ -242,7 +246,9 @@ final class Email implements Module {
 			return;
 		}
 		$settings = self::settings();
-		if ( in_array( $type, self::URGENT, true ) && $settings['urgent'] && ! get_site_transient( self::THROTTLE . $type ) ) {
+		// Flaws that are not serious can wait for the daily summary.
+		$urgent = in_array( $type, self::URGENT, true ) && ( 'vulnerable_found' !== $type || $fields['serious'] > 0 );
+		if ( $urgent && $settings['urgent'] && ! get_site_transient( self::THROTTLE . $type ) ) {
 			set_site_transient( self::THROTTLE . $type, 1, HOUR_IN_SECONDS );
 			if ( self::deliver( $type, $fields, array() ) ) {
 				return;
@@ -267,6 +273,14 @@ final class Email implements Module {
 			}
 			if ( in_array( $type, array( 'login_lockouts', 'malware_found' ), true ) ) {
 				$state['queue'][ $i ]['fields']['count'] = (int) $item['fields']['count'] + (int) $fields['count'];
+				self::save_state( $state );
+				return;
+			}
+			if ( 'vulnerable_found' === $type ) {
+				$state['queue'][ $i ]['fields'] = array(
+					'count'   => (int) $item['fields']['count'] + (int) $fields['count'],
+					'serious' => (int) $item['fields']['serious'] + (int) $fields['serious'],
+				);
 				self::save_state( $state );
 				return;
 			}
@@ -498,12 +512,16 @@ final class Email implements Module {
 				'protection_off'     => __( 'A protection was turned off on %s', 'baltoro-secure-my-site' ),
 				/* translators: %s: site address. */
 				'plugin_deactivated' => __( 'Baltoro Secure My Site was deactivated on %s', 'baltoro-secure-my-site' ),
+				/* translators: %s: site address. */
+				'vulnerable_found'   => __( 'Known security flaws in plugins or themes on %s', 'baltoro-secure-my-site' ),
 			);
 			$subject    = sprintf( $subjects[ $type ] ?? '%s', $where );
 			$paragraphs = array(
 				/* translators: 1: site address, 2: what happened. */
 				sprintf( __( 'On %1$s: %2$s', 'baltoro-secure-my-site' ), $where, self::line( $type, $fields ) ),
-				__( 'If this was not you or someone you trust, log in to WordPress and open the Security menu now.', 'baltoro-secure-my-site' ),
+				'vulnerable_found' === $type
+					? __( 'Log in to WordPress and open Baltoro Security > Vulnerabilities to see which ones and what to do.', 'baltoro-secure-my-site' )
+					: __( 'If this was not you or someone you trust, log in to WordPress and open the Security menu now.', 'baltoro-secure-my-site' ),
 			);
 		}
 
@@ -548,6 +566,11 @@ final class Email implements Module {
 				return sprintf( __( 'The protection "%s" was turned off.', 'baltoro-secure-my-site' ), $fields['key'] );
 			case 'plugin_deactivated':
 				return __( 'Baltoro Secure My Site was deactivated.', 'baltoro-secure-my-site' );
+			case 'vulnerable_found':
+				/* translators: %d: number of plugins and themes. */
+				$line = sprintf( _n( '%d installed plugin or theme may be affected by a known security flaw.', '%d installed plugins or themes may be affected by known security flaws.', $fields['count'], 'baltoro-secure-my-site' ), $fields['count'] );
+				/* translators: %d: number of plugins and themes. */
+				return $fields['serious'] > 0 ? $line . ' ' . sprintf( _n( '%d is rated high or critical.', '%d are rated high or critical.', $fields['serious'], 'baltoro-secure-my-site' ), $fields['serious'] ) : $line;
 		}
 		return '';
 	}
@@ -598,7 +621,7 @@ final class Email implements Module {
 			return;
 		}
 		if ( ! Account::is_connected() ) {
-			echo '<p>' . esc_html__( 'Get an email when malware is found, a new admin is waiting for approval, a protection is switched off or this plugin is deactivated, plus a daily summary and a weekly security report. Email alerts need your site to be connected to BaltoroTech.', 'baltoro-secure-my-site' ) . '</p>';
+			echo '<p>' . esc_html__( 'Get an email when malware is found, a new admin is waiting for approval, a plugin or theme has a serious known flaw, a protection is switched off or this plugin is deactivated, plus a daily summary and a weekly security report. Email alerts need your site to be connected to BaltoroTech.', 'baltoro-secure-my-site' ) . '</p>';
 			echo '<p><a class="button button-primary" data-testid="swph-email-connect" href="' . esc_url( Connect::page_url( NotificationsPage::SLUG ) ) . '">' . esc_html__( 'Connect your site', 'baltoro-secure-my-site' ) . '</a></p>';
 			return;
 		}
@@ -629,7 +652,7 @@ final class Email implements Module {
 		wp_nonce_field( self::SAVE );
 		echo '<fieldset>';
 		$boxes = array(
-			'urgent' => __( 'Urgent alerts at once: malware found, a new admin waiting for approval, a protection switched off, this plugin deactivated (at most one of each kind an hour)', 'baltoro-secure-my-site' ),
+			'urgent' => __( 'Urgent alerts at once: malware found, a new admin waiting for approval, a serious known flaw in a plugin or theme, a protection switched off, this plugin deactivated (at most one of each kind an hour)', 'baltoro-secure-my-site' ),
 			'digest' => __( 'A daily summary of attacks blocked, login lockouts and repeated alerts, only on days when something happened', 'baltoro-secure-my-site' ),
 			'weekly' => __( 'A weekly security report: your score, attacks blocked, the malware scan and the next thing to fix', 'baltoro-secure-my-site' ),
 		);

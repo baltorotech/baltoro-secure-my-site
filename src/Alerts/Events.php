@@ -8,6 +8,8 @@
 namespace SWPH\Alerts;
 
 use SWPH\Firewall\Log;
+use SWPH\Firewall\SelfCheck;
+use SWPH\Malware\Scan;
 use SWPH\Module;
 use SWPH\Settings;
 
@@ -50,6 +52,7 @@ final class Events implements Module {
 		'module_hardening'    => 'bool',
 		'login_bait'          => 'bool',
 		'login_generic_error' => 'bool',
+		'captcha_on'          => 'bool',
 		'disable_file_editor' => 'bool',
 		'force_ssl_admin'     => 'bool',
 		'hide_rest_users'     => 'bool',
@@ -57,12 +60,14 @@ final class Events implements Module {
 		'block_author_scans'  => 'bool',
 		'disable_pingbacks'   => 'bool',
 		'lock_registration'   => 'bool',
+		'leaked_passwords'    => 'bool',
 		'header_nosniff'      => 'bool',
 		'header_referrer'     => 'bool',
 		'header_frames'       => 'bool',
 		'header_hsts'         => 'bool',
 		'core_scan_daily'     => 'bool',
 		'rules_updates'       => 'bool',
+		'vuln_alerts'         => 'bool',
 		'firewall_mode'       => array(
 			'off' => 0,
 			'log' => 1,
@@ -103,7 +108,7 @@ final class Events implements Module {
 		 * Fires for security events that alerts may report.
 		 *
 		 * @param string              $type   malware_found, admin_created, attack_spike,
-		 *                                    login_lockouts, protection_off or plugin_deactivated.
+		 *                                    login_lockouts, protection_off, plugin_deactivated or vulnerable_found.
 		 * @param array<string,mixed> $fields Counts, a role or a settings key; never names or addresses.
 		 */
 		do_action( 'swph_security_event', $type, $fields );
@@ -115,7 +120,7 @@ final class Events implements Module {
 	 * @param array<int,array<string,mixed>> $open Findings not marked as safe.
 	 */
 	public static function malware_done( $open ): void {
-		$count = is_array( $open ) ? count( $open ) : 0;
+		$count = is_array( $open ) ? count( Scan::alarming( $open ) ) : 0;
 		if ( $count > 0 ) {
 			self::emit( 'malware_found', array( 'count' => $count ) );
 		}
@@ -253,6 +258,9 @@ final class Events implements Module {
 	 */
 	public static function compare( $old_value, $value ): void {
 		foreach ( self::switched_off( is_array( $old_value ) ? $old_value : array(), is_array( $value ) ? $value : array(), Settings::defaults() ) as $key ) {
+			if ( 'firewall_mode' === $key && SelfCheck::undoing() ) {
+				continue;
+			}
 			self::emit( 'protection_off', array( 'key' => $key ) );
 		}
 	}
@@ -276,6 +284,10 @@ final class Events implements Module {
 			if ( self::rank( $kind, $after[ $key ] ?? null ) < self::rank( $kind, $before[ $key ] ?? null ) ) {
 				$off[] = $key;
 			}
+		}
+		// Taking the CAPTCHA off one form while it stays on for others weakens it too.
+		if ( ! empty( $before['captcha_on'] ) && ! empty( $after['captcha_on'] ) && array_diff( (array) ( $before['captcha_forms'] ?? array() ), (array) ( $after['captcha_forms'] ?? array() ) ) ) {
+			$off[] = 'captcha_on';
 		}
 		return $off;
 	}

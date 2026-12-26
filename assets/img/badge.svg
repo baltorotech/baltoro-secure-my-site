@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 44" width="208" height="44" role="img" aria-label="Security by Baltoro Secure My Site">
+  <rect width="208" height="44" rx="6" fill="#0f2a44"/>
+  <path d="M22 7l12 4.700v10c0 7.700-5 13.300-12 16.300-7-3-12-8.600-12-16.300v-10z" fill="#14b8a6"/>
+  <path d="M16.200 22.300l4.200 4.200 7.600-8.200" fill="none" stroke="#0f2a44" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif">
+    <text x="44" y="18" font-size="11" fill="#cfdde5">Security by</text>
+    <text x="44" y="33" font-size="13" font-weight="600" fill="#fff" textLength="152" lengthAdjust="spacingAndGlyphs">Baltoro Secure My Site</text>
+  </g>
+</svg>

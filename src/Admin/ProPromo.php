@@ -176,7 +176,7 @@ final class ProPromo implements Module {
 			),
 			array(
 				'title' => __( 'See who changed what, for a full year', 'baltoro-secure-my-site' ),
-				'text'  => __( 'A log of logins, user, plugin, theme and settings changes, kept for 12 months, with CSV export for your records or a client.', 'baltoro-secure-my-site' ),
+				'text'  => __( 'The activity log keeps 12 months instead of 30 days, ready to export as a CSV for your records or a client.', 'baltoro-secure-my-site' ),
 			),
 			array(
 				'title' => __( 'Upload SVG images safely', 'baltoro-secure-my-site' ),
@@ -203,7 +203,7 @@ final class ProPromo implements Module {
 		echo '</ul>';
 
 		echo '<div class="swph-pro__buy">';
-		echo '<p class="swph-pro__price">' . esc_html__( 'From $99 a year, or $8.99 a month, for one site. Try it free for 14 days, no card needed. Yearly plans come with a full refund within 60 days.', 'baltoro-secure-my-site' ) . '</p>';
+		echo '<p class="swph-pro__price">' . esc_html__( 'From $48 a year, or $5.99 a month, for one site. Try it free for 14 days, no card needed. Yearly plans come with a full refund within 60 days.', 'baltoro-secure-my-site' ) . '</p>';
 		printf(
 			'<p><a class="button button-primary" href="%1$s" target="_blank" rel="noopener" data-testid="swph-pro-cta">%2$s<span class="screen-reader-text"> %3$s</span></a></p>',
 			esc_url( self::link( 'page' ) ),
@@ -212,7 +212,13 @@ final class ProPromo implements Module {
 		);
 		echo '</div>';
 
-		echo '<p class="swph-pro__note">' . esc_html__( 'Everything in the free plugin stays free, with no limits or time-outs. Pro is a separate add-on you install next to it.', 'baltoro-secure-my-site' ) . '</p>';
+		echo '<p class="swph-pro__note">' . esc_html(
+			sprintf(
+				/* translators: %d: number of protections in the free plugin. */
+				__( 'All %d protections in the free plugin stay free, with no limits or time-outs. Pro is a separate add-on you install next to it.', 'baltoro-secure-my-site' ),
+				Brand::PROTECTIONS
+			)
+		) . '</p>';
 		echo '</div>';
 	}
 }

@@ -39,6 +39,13 @@ final class ConfigWriter {
 	const LOCK_TTL = 60;
 
 	/**
+	 * The server set with use_server(), or ''.
+	 *
+	 * @var string
+	 */
+	private static $server = '';
+
+	/**
 	 * Token for the lock this request holds.
 	 *
 	 * @var string|null
@@ -243,10 +250,22 @@ final class ConfigWriter {
 	}
 
 	/**
+	 * Say which server runs the site, for WP-CLI, where nothing else tells.
+	 *
+	 * @param string $server apache or litespeed, or '' to work it out again.
+	 */
+	public static function use_server( string $server ): void {
+		self::$server = in_array( $server, array( 'apache', 'litespeed' ), true ) ? $server : '';
+	}
+
+	/**
 	 * Whether this server reads .htaccess files.
 	 */
 	public static function supports_htaccess(): bool {
 		global $is_apache;
+		if ( '' !== self::$server ) {
+			return true;
+		}
 		$software = isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '';
 		return ! empty( $is_apache ) || false !== stripos( $software, 'litespeed' );
 	}

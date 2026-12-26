@@ -71,6 +71,7 @@ check 200 "$SITE/?feed=rss2"
 check 200 "$SITE/wp-login.php"
 check '301|302|403|404' "$SITE/?author=1"
 check '401|403' "$SITE/?rest_route=/wp/v2/users"
+check '401|403' "$SITE/?rest_route=/wp/v2/USERS"
 check '200|403|405' "$SITE/xmlrpc.php" -X POST -d '<?xml version="1.0"?><methodCall><methodName>system.listMethods</methodName></methodCall>'
 if curl -sI "$SITE/" | grep -qi '^x-content-type-options: nosniff'; then echo "ok   nosniff header"; else echo "FAIL nosniff header missing"; fail=1; fi
 
@@ -101,6 +102,7 @@ $WP plugin uninstall "$SLUG" --deactivate
 if [ -d "$WP_DIR/wp-content/plugins/$SLUG" ]; then echo "FAIL uninstall did not finish"; fail=1; fi
 check 200 "$SITE/"
 if grep -q 'swph' "$WP_DIR/wp-config.php"; then echo "FAIL uninstall left lines in wp-config.php"; fail=1; fi
+if [ -n "$($WP db query "SHOW TABLES LIKE '%swph_events%'" --skip-column-names)" ]; then echo "FAIL uninstall left the activity log"; fail=1; fi
 if [ -n "$($WP option list --search='swph_*' --field=option_name)" ]; then echo "FAIL uninstall left swph_ options"; $WP option list --search='swph_*'; fail=1; fi
 
 echo "--- PHP notices from the plugin ---"

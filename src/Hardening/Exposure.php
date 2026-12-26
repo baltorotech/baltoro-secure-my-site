@@ -21,14 +21,26 @@ defined( 'ABSPATH' ) || exit;
 final class Exposure implements Module {
 
 	/**
+	 * Routes payment services call to say an order was paid. They have no login,
+	 * so each gateway checks the caller itself. Exact routes, never whole
+	 * namespaces: the rest of wc/v3 stays closed.
+	 */
+	const PAYMENT_CALLBACKS = array(
+		'/paypal/v1/incoming',     // WooCommerce PayPal Payments.
+		'/wc/v3/paypal-webhooks',  // PayPal Standard in WooCommerce.
+		'/wc/v3/payments/webhook', // WooPayments.
+	);
+
+	/**
 	 * XML-RPC methods that let one request try many passwords or attack other sites.
 	 */
 	const RISKY_XMLRPC = array( 'system.multicall', 'system.listMethods', 'pingback.ping', 'pingback.extensions.getPingbacks' );
 
 	/**
-	 * REST routes that list or show user accounts.
+	 * REST routes that list or show user accounts. WordPress matches routes in any
+	 * letter case, so this does too.
 	 */
-	const USER_ROUTE = '#^/wp/v2/users(?:/|$)#';
+	const USER_ROUTE = '#^/wp/v2/users(?:/|$)#i';
 
 	/**
 	 * Register hooks.
@@ -163,9 +175,9 @@ final class Exposure implements Module {
 	/**
 	 * Whether a REST route is closed to visitors who are not logged in.
 	 *
-	 * With "login only", the index, oEmbed and any namespace listed with the
-	 * swph_rest_public_namespaces filter stay open, because themes and contact
-	 * forms rely on them.
+	 * With "login only", the index, oEmbed, payment callbacks and any namespace
+	 * listed with the swph_rest_public_namespaces filter stay open, because
+	 * themes, contact forms and shops rely on them.
 	 *
 	 * @param string $route      Route, such as /wp/v2/users.
 	 * @param bool   $hide_users Whether the user routes are hidden.
@@ -176,7 +188,7 @@ final class Exposure implements Module {
 		if ( $hide_users && preg_match( self::USER_ROUTE, $route ) ) {
 			return true;
 		}
-		if ( ! $login_only || '/' === $route ) {
+		if ( ! $login_only || '/' === $route || in_array( untrailingslashit( $route ), self::PAYMENT_CALLBACKS, true ) ) {
 			return false;
 		}
 		/**

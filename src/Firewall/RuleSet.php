@@ -27,6 +27,13 @@ final class RuleSet {
 	const OPTION = 'swph_firewall_sources';
 
 	/**
+	 * Option: built-in rule id => when it started watching here. Kept where
+	 * the settings are, so each site of a network has its own week unless
+	 * the plugin is on for the whole network.
+	 */
+	const WATCH = 'swph_firewall_watch';
+
+	/**
 	 * Sources in the order they are merged.
 	 */
 	const SOURCES = array( 'free', 'pro' );
@@ -54,8 +61,13 @@ final class RuleSet {
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function all(): array {
-		$rules = array();
+		$rules   = array();
+		$watched = BaseRules::watched();
+		$since   = self::watching();
 		foreach ( BaseRules::compiled() as $rule ) {
+			if ( in_array( $rule['id'], $watched, true ) ) {
+				$rule['log_until'] = isset( $since[ $rule['id'] ] ) ? (int) $since[ $rule['id'] ] + Rule::LOG_DAYS * DAY_IN_SECONDS : PHP_INT_MAX;
+			}
 			$rules[ $rule['id'] ] = $rule;
 		}
 		if ( ! self::feeds_off() ) {
@@ -63,6 +75,11 @@ final class RuleSet {
 			foreach ( self::SOURCES as $source ) {
 				// Downloaded free rules count only while the admin is opted in.
 				if ( 'free' === $source && ! \SWPH\Rules\Updates::enabled() ) {
+					continue;
+				}
+				// A visitor the firewall stops never reaches Pro's own code, so
+				// Pro's off switch in wp-config.php is honoured here too.
+				if ( 'pro' === $source && defined( 'BSMSP_DISABLE_REMOTE_RULES' ) && constant( 'BSMSP_DISABLE_REMOTE_RULES' ) ) {
 					continue;
 				}
 				foreach ( (array) ( $stored[ $source ] ?? array() ) as $rule ) {
@@ -73,6 +90,35 @@ final class RuleSet {
 			}
 		}
 		return array_values( $rules );
+	}
+
+	/**
+	 * Start the watching week of built-in rules that are new to this site.
+	 * Runs on init while the firewall is on or watching, and writes only when
+	 * a rule has no start yet, so a site that turns the firewall on later
+	 * still gets the whole week.
+	 */
+	public static function start_watching(): void {
+		$since = self::watching();
+		$new   = array_diff( BaseRules::watched(), array_keys( $since ) );
+		if ( array() !== $new && Firewall::active() ) {
+			$since += array_fill_keys( $new, time() );
+			if ( Settings::is_network() ) {
+				update_site_option( self::WATCH, $since );
+			} else {
+				update_option( self::WATCH, $since, true );
+			}
+		}
+	}
+
+	/**
+	 * When each watched built-in rule started on this site.
+	 *
+	 * @return array<string,int>
+	 */
+	private static function watching(): array {
+		$since = Settings::is_network() ? get_site_option( self::WATCH, array() ) : get_option( self::WATCH, array() );
+		return is_array( $since ) ? $since : array();
 	}
 
 	/**
@@ -99,6 +145,22 @@ final class RuleSet {
 		$stored[ $source ] = $compiled;
 		self::put( $stored );
 		return count( $rules ) - count( $compiled );
+	}
+
+	/**
+	 * Ids of the rules a feed source holds.
+	 *
+	 * @param string $source "free" or "pro".
+	 * @return string[]
+	 */
+	public static function ids( string $source ): array {
+		$ids = array();
+		foreach ( (array) ( self::stored()[ $source ] ?? array() ) as $rule ) {
+			if ( is_array( $rule ) && is_string( $rule['id'] ?? null ) ) {
+				$ids[] = $rule['id'];
+			}
+		}
+		return $ids;
 	}
 
 	/**
