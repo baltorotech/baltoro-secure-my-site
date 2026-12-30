@@ -1295,12 +1295,13 @@
 .swph-mw-bar { display: block; width: 100%; max-width: 360px; height: 8px; margin-top: 4px; }
 .swph-mw-advice { max-width: 75ch; }
 .swph-mw-excerpt { display: inline-block; max-width: 48ch; margin-top: 2px; white-space: pre-wrap; }
-.swph-mw-ignored { max-width: 1100px; margin-top: 16px; border-top: 1px solid var(--swph-border); }
-.swph-mw-ignored ul { margin: 0; padding: 4px 12px 12px; }
-.swph-mw-ignored li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.swph-mw-ignored form { margin: 0; }
+.swph-mw-ignored, .swph-mw-safe-rows, .swph-mw-less { max-width: 1100px; margin-top: 16px; border-top: 1px solid var(--swph-border); }
+.swph-mw-ignored ul, .swph-mw-safe-rows ul { margin: 0; padding: 4px 12px 12px; }
+.swph-mw-ignored li, .swph-mw-safe-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.swph-mw-ignored form, .swph-mw-safe-rows form { margin: 0; }
+.swph-mw-less .swph-fw-table { margin: 0; border-width: 1px 0 0; }
 .swph-malware h2 { margin-top: 32px; }
-.swph-fw-table .swph-mw-path, .swph-mw-ignored .swph-mw-path { word-break: normal; overflow-wrap: anywhere; }
+.swph-fw-table .swph-mw-path, .swph-mw-ignored .swph-mw-path, .swph-mw-safe-rows .swph-mw-path { word-break: normal; overflow-wrap: anywhere; }
 
 /* Connect: the opt-in, the email check and the dashboard card */
 .swph-connect {

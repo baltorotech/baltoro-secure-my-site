@@ -7,8 +7,11 @@
 
 namespace SWPH\Log;
 
+use SWPH\Alerts\Events as Alerts;
+use SWPH\Firewall\SelfCheck;
 use SWPH\Module;
 use SWPH\Request;
+use SWPH\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -97,19 +100,22 @@ final class Recorder implements Module {
 	 * @param array<string,mixed> $fields      user_id, user_login, object_type, object_id, context, privileged.
 	 */
 	public static function record( string $event, string $severity, array $fields = array() ): void {
-		$actor = wp_get_current_user();
+		// Not when the caller says who it was: WordPress may still be working out
+		// who is signed in, and asking would start that again.
+		$known = isset( $fields['user_id'], $fields['user_login'] );
+		$actor = $known ? null : wp_get_current_user();
 		$row   = array(
 			'event'       => $event,
 			'severity'    => $severity,
 			'time'        => time(),
 			'site_id'     => get_current_blog_id(),
-			'user_id'     => (int) ( $fields['user_id'] ?? $actor->ID ),
-			'user_login'  => (string) ( $fields['user_login'] ?? $actor->user_login ),
+			'user_id'     => (int) ( $fields['user_id'] ?? ( $actor ? $actor->ID : 0 ) ),
+			'user_login'  => (string) ( $fields['user_login'] ?? ( $actor ? $actor->user_login : '' ) ),
 			'ip'          => self::ip(),
 			'object_type' => (string) ( $fields['object_type'] ?? '' ),
 			'object_id'   => (string) ( $fields['object_id'] ?? '' ),
 			'context'     => self::clean( (array) ( $fields['context'] ?? array() ) ),
-			'privileged'  => ! empty( $fields['privileged'] ),
+			'privileged'  => ! empty( $fields['privileged'] ) || ( $actor instanceof \WP_User && $actor->exists() && self::privileged( $actor ) ),
 		);
 		if ( wp_doing_cron() ) {
 			$row['context']['via'] = 'cron';
@@ -172,7 +178,7 @@ final class Recorder implements Module {
 	 * @param int $user_id User id.
 	 * @return array<string,mixed>
 	 */
-	private static function about( int $user_id ): array {
+	public static function about( int $user_id ): array {
 		$user = get_userdata( $user_id );
 		return array(
 			'object_type' => 'user',
@@ -208,7 +214,7 @@ final class Recorder implements Module {
 	 *
 	 * @param \WP_User $user User.
 	 */
-	private static function privileged( \WP_User $user ): bool {
+	public static function privileged( \WP_User $user ): bool {
 		// Where anyone can open a site, anyone can be an administrator of one.
 		if ( is_multisite() && in_array( get_site_option( 'registration' ), array( 'all', 'blog' ), true ) ) {
 			return is_super_admin( $user->ID );
@@ -227,6 +233,18 @@ final class Recorder implements Module {
 	 * @param mixed  $error    Why it failed (WP 5.4+).
 	 */
 	public function login_failed( $username, $error = null ): void {
+		self::failure( 'login.failed', (string) $username, $error );
+	}
+
+	/**
+	 * Record a refused login or application password, within the limit both
+	 * share.
+	 *
+	 * @param string $event login.failed or login.app_password_failed.
+	 * @param string $typed Name typed.
+	 * @param mixed  $error Why it failed.
+	 */
+	public static function failure( string $event, string $typed, $error = null ): void {
 		if ( $error instanceof \WP_Error && in_array( 'swph_locked_out', $error->get_error_codes(), true ) ) {
 			return;
 		}
@@ -259,8 +277,7 @@ final class Recorder implements Module {
 			);
 			return;
 		}
-		$typed = (string) $username;
-		$user  = get_user_by( 'login', $typed );
+		$user = get_user_by( 'login', $typed );
 		if ( ! $user && is_email( $typed ) ) {
 			$user = get_user_by( 'email', $typed );
 		}
@@ -269,7 +286,7 @@ final class Recorder implements Module {
 			$context['name_hash'] = substr( hash_hmac( 'sha256', strtolower( $typed ), wp_salt( 'auth' ) ), 0, 12 );
 		}
 		self::record(
-			'login.failed',
+			$event,
 			'warning',
 			array(
 				'user_id'    => $user ? $user->ID : 0,
@@ -758,15 +775,24 @@ final class Recorder implements Module {
 				$changed[] = (string) $key;
 			}
 		}
-		if ( $changed ) {
-			self::record(
-				'settings.changed',
-				'warning',
-				array(
-					'object_type' => 'settings',
-					'context'     => array( 'keys' => array_slice( $changed, 0, 30 ) ),
-				)
-			);
+		if ( ! $changed ) {
+			return;
 		}
+		$weakened = array_unique( Alerts::switched_off( $old, $new, Settings::defaults() ) );
+		if ( SelfCheck::undoing() ) {
+			$weakened = array_diff( $weakened, array( 'firewall_mode' ) );
+		}
+		$context = array(
+			'weakened' => $weakened,
+			'keys'     => array_slice( array_diff( $changed, $weakened ), 0, 30 ),
+		);
+		self::record(
+			'settings.changed',
+			$weakened ? 'critical' : 'warning',
+			array(
+				'object_type' => 'settings',
+				'context'     => $context,
+			)
+		);
 	}
 }

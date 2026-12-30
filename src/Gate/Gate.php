@@ -338,7 +338,8 @@ final class Gate implements Module {
 	 * @param int $user_id User ID.
 	 */
 	public function note_change( $user_id ): void {
-		$this->changed[] = (int) $user_id;
+		// after_password_reset passes the user, not the number.
+		$this->changed[] = $user_id instanceof \WP_User ? (int) $user_id->ID : (int) $user_id;
 	}
 
 	/**
@@ -372,11 +373,13 @@ final class Gate implements Module {
 		\SWPH_Gate_Enforcer::flush();
 		$names = array();
 		$roles = array();
+		$ids   = array();
 		foreach ( array_unique( $this->changed ) as $user_id ) {
 			$user = get_userdata( $user_id );
 			if ( $user instanceof \WP_User && ! \SWPH_Gate_Enforcer::approved( $user ) ) {
 				$names[] = $user->user_login . ' (' . implode( ', ', (array) $user->roles ) . ')';
 				$roles   = array_merge( $roles, array_map( 'strval', (array) $user->roles ) );
+				$ids[]   = (int) $user->ID;
 			}
 		}
 		$this->changed = array();
@@ -387,9 +390,10 @@ final class Gate implements Module {
 		/**
 		 * Fires when accounts were given more powers and are held until the owner approves.
 		 *
-		 * @param string[] $roles Roles of the held accounts. No names, on purpose.
+		 * @param string[] $roles Roles of the held accounts. No names, on purpose: alerts use this.
+		 * @param int[]    $ids   Their account numbers, for the activity log on this site.
 		 */
-		do_action( 'swph_gate_held', array_values( array_unique( $roles ) ) );
+		do_action( 'swph_gate_held', array_values( array_unique( $roles ) ), $ids );
 		$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		wp_mail(
 			$owner->user_email,

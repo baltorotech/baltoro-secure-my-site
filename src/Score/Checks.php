@@ -359,7 +359,7 @@ final class Checks {
 	 * @return array
 	 */
 	private static function malware(): array {
-		$title = __( 'No malware found in your files', 'baltoro-secure-my-site' );
+		$title = __( 'No malware found in your files and database', 'baltoro-secure-my-site' );
 		$link  = self::link( \SWPH\Admin\Page::url( \SWPH\Admin\Page::MALWARE ), __( 'Open the malware scan', 'baltoro-secure-my-site' ) );
 		$last  = Scan::last();
 		if ( array() === $last ) {
@@ -369,6 +369,11 @@ final class Checks {
 		if ( $open > 0 ) {
 			/* translators: %d: number of files. */
 			return self::about( 'malware-scan', self::make( 'watch', __( 'The malware scan flagged some files', 'baltoro-secure-my-site' ), self::FAIL, 10, sprintf( _n( 'The last scan flagged %d file.', 'The last scan flagged %d files.', $open, 'baltoro-secure-my-site' ), $open ), null, __( 'Open Baltoro Security > Malware scan and review each file. If you did not put it there, restore it from a clean copy or a backup, then change your passwords.', 'baltoro-secure-my-site' ), $link ) );
+		}
+		$rows = count( Scan::alarming_rows( $last ) );
+		if ( $rows > 0 ) {
+			/* translators: %d: number of places. */
+			return self::about( 'malware-scan', self::make( 'watch', __( 'The malware scan flagged code in your database', 'baltoro-secure-my-site' ), self::FAIL, 10, sprintf( _n( 'The last scan flagged %d place in the database.', 'The last scan flagged %d places in the database.', $rows, 'baltoro-secure-my-site' ), $rows ), null, __( 'Open Baltoro Security > Malware scan and review each one. If you did not add the code, remove it or restore a backup, then change your passwords.', 'baltoro-secure-my-site' ), $link ) );
 		}
 		if ( 'off' === Scan::schedule() ) {
 			return self::about( 'malware-scan', self::make( 'watch', __( 'Malware scans don\'t run on their own', 'baltoro-secure-my-site' ), self::WARN, 10, __( 'The last scan found nothing, but scans don\'t run on their own.', 'baltoro-secure-my-site' ), 'malware_weekly', __( 'Turn on the weekly scan under Baltoro Security > Malware scan.', 'baltoro-secure-my-site' ), $link ) );

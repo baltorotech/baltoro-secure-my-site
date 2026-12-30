@@ -64,6 +64,8 @@ final class FirewallPage implements Module {
 	private static function title( array $rule ): string {
 		$base = array(
 			'base-sqli-union'     => __( 'SQL injection: UNION SELECT', 'baltoro-secure-my-site' ),
+			'base-sqli-comment'   => __( 'SQL injection: hidden in a comment that MySQL runs', 'baltoro-secure-my-site' ),
+			'base-sqli-versions'  => __( 'SQL injection: written around a comment that MySQL runs', 'baltoro-secure-my-site' ),
 			'base-sqli-functions' => __( 'SQL injection: time delays and file reads', 'baltoro-secure-my-site' ),
 			'base-sqli-form'      => __( 'SQL injection: time delays and file reads in forms', 'baltoro-secure-my-site' ),
 			'base-sqli-schema'    => __( 'SQL injection: reading the database layout', 'baltoro-secure-my-site' ),

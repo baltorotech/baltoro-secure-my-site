@@ -69,17 +69,36 @@ final class BaseRules {
 				self::INPUTS,
 				'\bunion(?:\s|\+|\()+(?:all(?:\s|\+|\()+|distinct(?:\s|\+|\()+)?\(?\s*select(?:\s|\+|\()+(?:\d|null\b|@@|\*|0x|(?:group_)?concat|char\s*\(|[\'"\x60]|[\w.]{1,64}\s*,|[\w.]{1,64}\s+from\b|from\b)',
 			),
+			// MySQL runs what is inside a comment that starts with "/*!", so the
+			// other SQL rules, which drop comments, can't see it.
+			'base-sqli-comment'   => array(
+				'SQL injection: hidden in a comment that MySQL runs',
+				self::INPUTS,
+				'(?<![a-z_])(?:(?:union|sleep|benchmark|extractvalue|updatexml|load_file|information_schema)(?![a-z0-9_])|select(?![a-z0-9_]|\s*[{,:>\[]|\.[a-z])|into\s(?:out|dump)file\b)',
+				array( 'urldecode', 'runcomments', 'compress' ),
+				true,
+			),
+			// The same, read both ways: with what is in the comments, and
+			// without, because the server's version decides which ones it runs.
+			// The word that joins the parts may be missing, as it can be split off.
+			'base-sqli-versions'  => array(
+				'SQL injection: written around a comment that MySQL runs',
+				self::INPUTS,
+				'\bunion\s*(?:all\b|distinct\b)?[\s(]*select\b|[\'"\x60)]\s*(?:and|or|xor|\|\||&&|[-+*\/%^|&])?\s*\(?\s*(?:sleep|benchmark|pg_sleep)\s*\(\s*\d|[\'"\x60]\s*(?:or|and|\|\||&&)\s*[\'"\x60]?(\d{1,10})[\'"\x60]?\s*=\s*[\'"\x60]?\1\b|\b\d{1,20}\s*\)?\s+(?:or|and)\s+(\d{1,10})\s*=\s*\2\b|\b(?:load_file|extractvalue|updatexml)\s*\(|\binto\s+(?:out|dump)file\b',
+				array( 'urldecode', 'opencomments', 'compress' ),
+			),
 			'base-sqli-functions' => array(
 				'SQL injection: time delays and file reads',
 				array( 'query', 'cookies' ),
 				'(?:[\'"\x60)]|\b(?:and|or|xor|select|if|union|where)\b)\s*\(?\s*(?:sleep|benchmark|pg_sleep)\s*\(|[,(]\s*\(?\s*(?:sleep|benchmark|pg_sleep)\(\s*\d+(?:\.\d+)?\s*[,)]|\b(?:load_file|extractvalue|updatexml)\s*\(|\bwaitfor\s+delay\b|\binto\s+(?:out|dump)file\b',
 			),
 			// Forms carry plain English ("if sleep (", "and benchmark (2024)"), so
-			// here a quote or bracket must come first.
+			// here a quote or bracket must come first, then something that joins
+			// the two in SQL: a message can hold "sleep(8)" in quotes.
 			'base-sqli-form'      => array(
 				'SQL injection: time delays and file reads in forms',
 				array( 'body' ),
-				'[\'"\x60)]\s*(?:and|or|xor|\|\||&&)?\s*\(?\s*(?:sleep|benchmark|pg_sleep)\s*\(\s*\d|[,(]\s*\(?\s*(?:sleep|benchmark|pg_sleep)\(\s*\d+(?:\.\d+)?\s*[,)]|\b(?:load_file|extractvalue|updatexml)\s*\(|\bwaitfor\s+delay\s+\'|\binto\s+(?:out|dump)file\s+[\'"]',
+				'[\'"\x60)]\s*(?:and|or|xor|\|\||&&)\s*\(?\s*(?:sleep|benchmark|pg_sleep)\s*\(\s*\d|[\'"\x60][-+*\/%^|&]\(?(?:sleep|benchmark|pg_sleep)\(\d|[,(]\s*\(?\s*(?:sleep|benchmark|pg_sleep)\(\s*\d+(?:\.\d+)?\s*[,)]|\b(?:load_file|extractvalue|updatexml)\s*\(|\bwaitfor\s+delay\s+\'|\binto\s+(?:out|dump)file\s+[\'"]',
 			),
 			// Each gap stops at the next select, from or users, so a long run of
 			// them can't make the pattern slow.
@@ -264,7 +283,7 @@ final class BaseRules {
 			'base-probe-files'    => array(
 				'Probes for config, backup and shell files',
 				array( 'path' ),
-				'\/(?:wp-config\.php(?:\.|~|-|_)[a-z0-9]{0,10}|\.env(?:\.[a-z]{1,10})?|\.git\/|\.svn\/|\.ds_store|phpinfo\.php|(?:c\x399|r\x357|ws\x6f|alf\x61|b37\x34k|indo\x78ploit)\w{0,10}\.php|adminer[\w.-]{0,20}\.php|xmlrpc\.php\.\w+)$',
+				'\/(?:wp-config\.php(?:\.|~|-|_)[a-z0-9]{0,10}|\.env(?:\.[a-z]{1,10})?|\.(?:git|svn)(?:\/.*)?|\.ds_store|phpinfo\.php|(?:c\x399|r\x357|ws\x6f|alf\x61|b37\x34k|indo\x78ploit)\w{0,10}\.php|adminer[\w.-]{0,20}\.php|xmlrpc\.php\.\w+)$',
 				array(),
 			),
 		);

@@ -122,7 +122,7 @@ final class ActivityPage implements Module {
 		echo '<p class="swph-lede">' . esc_html(
 			sprintf(
 				/* translators: %d: number of days kept. */
-				__( 'Logins, user and role changes, plugin and theme changes, and security settings changes. Events are kept for %d days, then removed.', 'baltoro-secure-my-site' ),
+				__( 'Logins, accounts and roles, application passwords, plugins, themes and edited files, settings, malware scans, exports, and changes to posts, media, comments, menus and widgets. Events are kept for %d days, then removed.', 'baltoro-secure-my-site' ),
 				Store::retention_days()
 			)
 		) . '</p>';

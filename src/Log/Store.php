@@ -58,6 +58,7 @@ final class Store {
 		'account'  => 40000,
 		'main'     => 80000,
 		'critical' => 20000,
+		'content'  => 40000,
 	);
 
 	/**
@@ -194,7 +195,7 @@ final class Store {
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table and constants.
 		$wpdb->query( "UPDATE {$table} SET lane = 'noise' WHERE lane = 'main' AND event IN ( {$noise} )" );
 		$wpdb->query( "UPDATE {$table} SET lane = 'critical' WHERE lane = 'main' AND severity = 'critical'" );
-		$wpdb->query( "UPDATE {$table} SET lane = 'account' WHERE lane = 'main' AND event <> 'login.success' AND ( event LIKE 'login.%' OR event = '2fa.passed' )" );
+		$wpdb->query( "UPDATE {$table} SET lane = 'account' WHERE lane = 'main' AND event NOT IN ( 'login.success', 'login.app_password_used' ) AND ( event LIKE 'login.%' OR event = '2fa.passed' )" );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
 
@@ -264,7 +265,7 @@ final class Store {
 				'user_login'  => mb_substr( (string) ( $row['user_login'] ?? '' ), 0, 60 ),
 				'ip'          => filter_var( (string) ( $row['ip'] ?? '' ), FILTER_VALIDATE_IP ) ? (string) $row['ip'] : '',
 				'object_type' => substr( sanitize_key( (string) ( $row['object_type'] ?? '' ) ), 0, 32 ),
-				'object_id'   => mb_substr( (string) ( $row['object_id'] ?? '' ), 0, 191 ),
+				'object_id'   => mb_substr( wp_check_invalid_utf8( (string) ( $row['object_id'] ?? '' ), true ), 0, 191 ),
 				'context'     => false === $context ? '{}' : $context,
 			),
 			array( '%s', '%d', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s' )
@@ -515,8 +516,20 @@ final class Store {
 	}
 
 	/**
+	 * SQL that finds the content rows about what someone wrote or uploaded: a
+	 * title can name them, whoever made the change.
+	 *
+	 * @param int $user_id User id.
+	 */
+	public static function authored( int $user_id ): string {
+		global $wpdb;
+		// Quotes in a stored title are escaped, so a title can't imitate this.
+		return $user_id > 0 ? $wpdb->prepare( "( lane = 'content' AND context REGEXP %s )", '"author(_from|_to)?":' . $user_id . '[,}]' ) : '( 1 = 0 )';
+	}
+
+	/**
 	 * Remove a person's name and address from their events, and their name
-	 * from events about them (privacy erasure). The events stay, so the
+	 * from events about them, and the titles of what they wrote (privacy erasure). The events stay, so the
 	 * site's history still adds up.
 	 *
 	 * @param int    $user_id User id, or 0.
@@ -535,17 +548,54 @@ final class Store {
 		$changed = (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET user_login = '', ip = '' WHERE ( ( user_id > 0 AND user_id = %d ) OR ( user_id = 0 AND user_login <> '' AND user_login = %s ) ){$in_site}", $user_id, $login ) );
 		if ( $user_id > 0 ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table; $in_site is prepared.
-			$about = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, context FROM {$table} WHERE object_type = 'user' AND object_id = %s{$in_site}", (string) $user_id ), ARRAY_A );
+			$about = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, event, context FROM {$table} WHERE ( ( object_type = 'user' AND object_id = %s ) OR ( user_id = %d AND event = 'login.app_password_used' ) ){$in_site}", (string) $user_id, $user_id ), ARRAY_A );
 			foreach ( $about as $row ) {
 				$context = json_decode( (string) $row['context'], true );
-				if ( ! is_array( $context ) || ! isset( $context['target'] ) ) {
+				// People name application passwords after themselves or their devices.
+				$named = false !== strpos( (string) $row['event'], '.app_password_' ) && isset( $context['name'] );
+				if ( ! is_array( $context ) || ( ! isset( $context['target'] ) && ! $named ) ) {
 					continue;
 				}
 				unset( $context['target'], $context['email_hash'] );
+				if ( $named ) {
+					unset( $context['name'] );
+				}
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
 				$changed += (int) $wpdb->update( $table, array( 'context' => (string) wp_json_encode( $context ) ), array( 'id' => (int) $row['id'] ), array( '%s' ), array( '%d' ) );
 			}
+			$changed += self::forget_titles( $user_id, $in_site );
 		}
+		return $changed;
+	}
+
+	/**
+	 * Remove the titles, addresses and file names of what someone wrote.
+	 *
+	 * @param int    $user_id User id.
+	 * @param string $in_site Prepared SQL that limits it to one site, or ''.
+	 * @return int Rows changed.
+	 */
+	private static function forget_titles( int $user_id, string $in_site ): int {
+		global $wpdb;
+		$table   = self::table();
+		$theirs  = self::authored( $user_id );
+		$changed = 0;
+		$last    = 0;
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table; $theirs and $in_site are prepared.
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, context FROM {$table} WHERE id > %d AND ", $last ) . "{$theirs}{$in_site} ORDER BY id LIMIT 1000", ARRAY_A );
+			$more = 1000 === count( $rows );
+			foreach ( $rows as $row ) {
+				$last    = (int) $row['id'];
+				$context = json_decode( (string) $row['context'], true );
+				$kept    = is_array( $context ) ? array_diff_key( $context, array_flip( ContentWatch::TITLES ) ) : array();
+				if ( $kept === $context ) {
+					continue;
+				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
+				$changed += (int) $wpdb->update( $table, array( 'context' => (string) wp_json_encode( $kept ) ), array( 'id' => $last ), array( '%s' ), array( '%d' ) );
+			}
+		} while ( $more );
 		return $changed;
 	}
 }

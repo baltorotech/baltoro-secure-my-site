@@ -357,6 +357,17 @@ class GateTest extends TestCase {
 		$gate = new Gate();
 		$gate->note_change( 2 );
 		$gate->send_notice();
-		$this->assertSame( array( array( 'swph_gate_held', array( array( 'administrator' ) ) ) ), $fired );
+		$this->assertSame( array( array( 'swph_gate_held', array( array( 'administrator' ), array( 2 ) ) ) ), $fired );
+	}
+
+	public function test_a_password_reset_is_noted_for_the_right_account() {
+		$user     = $this->user( 7, array( 'subscriber' => true ) );
+		$gate     = new Gate();
+		$property = new \ReflectionProperty( Gate::class, 'changed' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$property->setAccessible( true );
+		}
+		$gate->note_change( $user );
+		$this->assertSame( array( 7 ), $property->getValue( $gate ) );
 	}
 }

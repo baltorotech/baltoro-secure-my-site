@@ -7,6 +7,7 @@
 
 namespace SWPH\Firewall;
 
+use SWPH\Malware\Sealed;
 use SWPH\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -45,6 +46,14 @@ final class Log {
 	 */
 	const DAY_IPS   = 20;
 	const DAY_RULES = 60;
+
+	/**
+	 * Fields of an entry whose text the visitor chose.
+	 */
+	const CHOSEN = array(
+		'path'  => 1,
+		'where' => 1,
+	);
 
 	/**
 	 * Record one request.
@@ -142,7 +151,7 @@ final class Log {
 		$log = Settings::is_network() ? get_site_option( self::OPTION, array() ) : get_option( self::OPTION, array() );
 		$log = is_array( $log ) ? $log : array();
 		return array(
-			'entries'     => array_values( array_filter( (array) ( $log['entries'] ?? array() ), 'is_array' ) ),
+			'entries'     => self::sealed( array_values( array_filter( (array) ( $log['entries'] ?? array() ), 'is_array' ) ), true ),
 			'days'        => array_map( 'intval', (array) ( $log['days'] ?? array() ) ),
 			'rules'       => self::counts( $log['rules'] ?? array() ),
 			'ips'         => self::counts( $log['ips'] ?? array() ),
@@ -266,11 +275,54 @@ final class Log {
 	}
 
 	/**
+	 * Seal or open what visitors chose in each entry. The malware scan reads
+	 * this row too, and a blocked attack must not look like an infection. The
+	 * rest stays readable for an older version.
+	 *
+	 * @param array<int,array<string,mixed>> $entries Entries.
+	 * @param bool                           $open    Open them, or seal them.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private static function sealed( array $entries, bool $open ): array {
+		foreach ( $entries as $i => $entry ) {
+			$entries[ $i ] = array_merge( $entry, Sealed::every( array_intersect_key( $entry, self::CHOSEN ), $open ) );
+		}
+		return $entries;
+	}
+
+	/**
+	 * Seal entries written before 1.3.2: in the network's log, or in a site's
+	 * own, which can be left from before the plugin was network-activated.
+	 *
+	 * @param int $site Site ID, or 0 for the network's.
+	 */
+	public static function reseal( int $site = 0 ): void {
+		if ( $site > 0 && is_multisite() ) {
+			switch_to_blog( $site );
+		}
+		$log     = 0 === $site ? get_site_option( self::OPTION ) : get_option( self::OPTION );
+		$entries = is_array( $log ) ? array_filter( (array) ( $log['entries'] ?? array() ), 'is_array' ) : array();
+		$sealed  = self::sealed( self::sealed( $entries, true ), false );
+		if ( $sealed !== $entries ) {
+			$log['entries'] = $sealed;
+			if ( 0 === $site ) {
+				update_site_option( self::OPTION, $log );
+			} else {
+				update_option( self::OPTION, $log, false );
+			}
+		}
+		if ( $site > 0 && is_multisite() ) {
+			restore_current_blog();
+		}
+	}
+
+	/**
 	 * Save the log.
 	 *
 	 * @param array<string,mixed> $log Log.
 	 */
 	private static function put( array $log ): void {
+		$log['entries'] = self::sealed( $log['entries'], false );
 		if ( Settings::is_network() ) {
 			update_site_option( self::OPTION, $log );
 		} else {

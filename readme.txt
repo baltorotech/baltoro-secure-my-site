@@ -4,7 +4,7 @@ Tags: security, firewall, malware scanner, 2fa, limit login attempts
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,7 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Worried your WordPress site could get hacked? Most break-ins start with a stolen password, a plugin flaw or a weak setting, and end with a backdoor or a new admin account. Baltoro Secure My Site blocks every step:
 
 * **Blocks attacks with a firewall.** SQL injection, cross-site scripting, path traversal and attack tools are stopped before WordPress and your plugins see them. It never blocks administrators, and a watch-only mode lets you try it first.
-* **Scans for malware.** Finds backdoors, web shells, injected scripts and PHP hidden in uploads, on your own server, and tells you what to do. Nothing is changed or deleted for you.
+* **Scans for malware.** Finds backdoors, web shells, injected scripts and PHP hidden in uploads, in your files and your database, on your own server, and tells you what to do. Nothing is changed or deleted for you.
 * **Stops brute force attacks.** It limits login attempts on every login path and locks out password guessers, without locking you out.
 * **Adds two-factor authentication (2FA).** A stolen password is no longer enough to log in.
 * **Stops hidden admin accounts.** Every new admin, and every role upgrade, gets no extra powers until you approve it with the authenticator app on your phone. A hacker who gets in can't quietly make themselves an administrator.
@@ -35,8 +35,8 @@ It takes about five minutes to set up, works with WooCommerce, and needs no acco
 * **Hardening switches.** XML-RPC, the REST API user list, author scans, security headers, the file editor, application passwords, an optional custom login address and more — each with one click.
 * **Server rules (.htaccess).** Block PHP in uploads, protect sensitive files and turn off directory listings, with a safety check that restores your file if the site stops loading. On nginx the plugin shows the rules to give your host.
 * **Firewall.** 31 built-in rules that need no outside service, on from the start on new installs, with watch-only mode, a per-rule off switch and optional signed rule updates for connected sites.
-* **Malware scan.** Scans plugins, themes, uploads and your site's PHP for backdoors, web shells, obfuscated code and injected scripts, a few seconds at a time so it works on shared hosting, and never changes or deletes a file.
-* **Activity log.** Who logged in, and which accounts, roles, plugins, themes and security settings changed, kept for 30 days with filters and CSV export.
+* **Malware scan.** Scans plugins, themes, uploads and your site's PHP for backdoors, web shells, obfuscated code and injected scripts, a few seconds at a time so it works on shared hosting, and never changes or deletes a file. It checks posts, settings, custom fields, comments and code snippets in the database too.
+* **Activity log.** Who logged in, and which accounts, roles, application passwords, files, plugins, themes, settings, posts, media, comments and menus changed, kept for 30 days with filters and CSV export.
 * **Signs of tampering.** Finds admin accounts hidden from the Users screen, compares core files with the official WordPress.org checksums, and checks file permissions and unused plugins and themes.
 
 Everything else is optional and off until you choose it, and nothing changes on its own after an update.
@@ -160,7 +160,7 @@ Yes, an optional add-on for people who want alerts, a longer history and extra p
 
 == Privacy ==
 
-The plugin stores, on your own site: hashed IP addresses and account IDs for counting failed logins (deleted after their time window), a browser cookie that marks devices you have logged in from, each user's two-factor settings, whether an account's password was found in a data breach and when it was checked (if you turn that check on), the last 100 requests the firewall blocked (time, IP address, path and rule, never the request's content), for the dashboard widget a count per day of blocks by rule and by IP address (at most 20 addresses a day, kept for 7 days) and of login lockouts, the activity log (time, event, account, IP address and what changed, never passwords or setting values) for 30 days, or longer with Pro, and the last malware scan's findings (file path, signature, matched line and a short excerpt). It sends no data anywhere else, except the WordPress version, language and site address sent to WordPress.org when you run the core file check, WordPress's own plugin update check when you press Check for updates, five characters of a password hash if you turn on the leaked password check, a support request when you send one, browser alerts you turn on, the CAPTCHA's one-time answer sent to Cloudflare if you turn the CAPTCHA on, and, only if you press Allow & Continue on the Connect screen, the site details listed under "What does Connect share?" (see External services). For browser alerts it stores, per admin, the push address and keys of each browser you turned them on in.
+The plugin stores, on your own site: hashed IP addresses and account IDs for counting failed logins (deleted after their time window), a browser cookie that marks devices you have logged in from, each user's two-factor settings, whether an account's password was found in a data breach and when it was checked (if you turn that check on), the last 100 requests the firewall blocked (time, IP address, path and rule, never the request's content), for the dashboard widget a count per day of blocks by rule and by IP address (at most 20 addresses a day, kept for 7 days) and of login lockouts, the activity log (time, event, account, IP address and what changed, with old and new titles of posts, names of files, categories and menus, and the values of WordPress settings such as the site's address, whether people can register, the role they get and the site title, never passwords or the text of posts and comments) for 30 days, or longer with Pro, and the last malware scan's findings (in files: file path, signature, matched line and a short excerpt; in the database: table, row number, name of the setting or field, signature and a short excerpt, but no excerpt where the name suggests a password or key). It sends no data anywhere else, except the WordPress version, language and site address sent to WordPress.org when you run the core file check, WordPress's own plugin update check when you press Check for updates, five characters of a password hash if you turn on the leaked password check, a support request when you send one, browser alerts you turn on, the CAPTCHA's one-time answer sent to Cloudflare if you turn the CAPTCHA on, and, only if you press Allow & Continue on the Connect screen, the site details listed under "What does Connect share?" (see External services). For browser alerts it stores, per admin, the push address and keys of each browser you turned them on in.
 
 Connect is opt-in. Nothing is sent before you press Allow & Continue, and Skip is final. When connected, the site keeps its BaltoroTech site key and the name and email you entered in its own database. The plugin adds a suggested paragraph to Settings > Privacy listing every field it sends and every service it uses.
 
@@ -205,6 +205,13 @@ This plugin connects to these services only when you take the action described.
 9. Settings: visitor addresses behind Cloudflare or a proxy, and addresses that are never locked out.
 
 == Changelog ==
+
+= 1.3.2 =
+* New: the malware scan also checks the database: posts, settings, widgets, custom fields, comments, scheduled tasks and code snippets. It finds fake CAPTCHA scripts, hidden loaders and PHP backdoors. It only reads, and never changes or deletes anything.
+* New: the activity log also records changes to posts, pages, categories, media, comments, menus, widgets and WordPress settings, never the text of a post or comment.
+* New: the activity log also records application passwords, plugin and theme files edited in WordPress, changes to roles and site settings, held accounts, malware scans and exports, and marks any setting that weakens a protection.
+* Improved: the firewall recognises more attacks on your site's database, and is less likely to block an ordinary form message.
+* Fixed: a personal data export no longer includes the IP address of an administrator who changed the account, or of someone who failed to log in to it.
 
 = 1.3.1 =
 * Fixed: the Activate button shown right after installing the plugin now works. Before, it said "The plugin does not have a valid header", and the plugin had to be activated from the Plugins screen.
