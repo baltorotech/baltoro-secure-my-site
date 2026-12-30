@@ -242,6 +242,13 @@ final class Engine {
 				case 'nocomments':
 					$value = self::uncomment( $value );
 					break;
+				case 'runcomments':
+					$value = self::run_comments( $value );
+					break;
+				case 'opencomments':
+					// Nothing when there is no such comment.
+					$value = '' === self::run_comments( $value ) ? '' : self::uncomment( $value ) . "\n" . self::replace( '#/\*(?:m?!(?:\d{5,6})?)?|\*/#i', ' ', $value );
+					break;
 				case 'lower':
 					$value = strtolower( $value );
 					break;
@@ -270,6 +277,24 @@ final class Engine {
 			$from = $end + 2;
 		}
 		return $out . substr( $value, $from );
+	}
+
+	/**
+	 * Only the part where MySQL or MariaDB runs what is inside comments: from
+	 * the first one that starts with "/*!" or "/*M!" to the last end of a
+	 * comment. Not one by one, because a comment or a text inside can hide
+	 * where it really ends.
+	 *
+	 * @param string $value Value.
+	 */
+	private static function run_comments( string $value ): string {
+		$starts = array_filter( array( strpos( $value, '/*!' ), stripos( $value, '/*m!' ) ), 'is_int' );
+		if ( array() === $starts ) {
+			return '';
+		}
+		$start = min( $starts ) + 3;
+		$end   = strrpos( $value, '*/' );
+		return false === $end || $end < $start ? substr( $value, $start ) : substr( $value, $start, $end - $start );
 	}
 
 	/**

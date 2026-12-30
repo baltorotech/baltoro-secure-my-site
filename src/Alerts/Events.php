@@ -85,7 +85,7 @@ final class Events implements Module {
 	 * Register hooks.
 	 */
 	public function register(): void {
-		add_action( 'swph_malware_scan_done', array( __CLASS__, 'malware_done' ), 10, 1 );
+		add_action( 'swph_malware_scan_done', array( __CLASS__, 'malware_done' ), 10, 2 );
 		add_action( 'swph_gate_held', array( __CLASS__, 'gate_held' ), 10, 1 );
 		add_action( 'swph_firewall_blocked', array( __CLASS__, 'firewall_blocked' ), 10, 0 );
 		add_action( 'swph_lockout', array( __CLASS__, 'lockout' ), 10, 0 );
@@ -117,10 +117,14 @@ final class Events implements Module {
 	/**
 	 * A malware scan finished.
 	 *
-	 * @param array<int,array<string,mixed>> $open Findings not marked as safe.
+	 * @param array<int,array<string,mixed>> $open Findings in files not marked as safe.
+	 * @param array<string,mixed>            $scan The scan.
 	 */
-	public static function malware_done( $open ): void {
+	public static function malware_done( $open, $scan = array() ): void {
 		$count = is_array( $open ) ? count( Scan::alarming( $open ) ) : 0;
+		if ( is_array( $scan ) && ! empty( $scan['rows'] ) ) {
+			$count += count( Scan::alarming_rows( $scan ) );
+		}
 		if ( $count > 0 ) {
 			self::emit( 'malware_found', array( 'count' => $count ) );
 		}

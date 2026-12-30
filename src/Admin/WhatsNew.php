@@ -69,6 +69,13 @@ final class WhatsNew implements Module {
 	 */
 	public static function notes(): array {
 		return array(
+			'1.3.2' => array(
+				'text'  => __( '1.3.2 checks more of your site. The malware scan now also looks inside your database for known signs of malicious code, and the activity log records more changes to your content, menus, settings and security.', 'baltoro-secure-my-site' ),
+				'links' => array(
+					'swph-malware'  => __( 'Run a malware scan', 'baltoro-secure-my-site' ),
+					'swph-activity' => __( 'Open the activity log', 'baltoro-secure-my-site' ),
+				),
+			),
 			'1.3.1' => array(
 				'text'  => __( '1.3.1 adds an activity log: see who logged in and which accounts, plugins, themes and security settings changed in the last 30 days. The malware scan raises fewer false alarms, and closing the REST API to visitors no longer blocks PayPal and WooPayments payment confirmations.', 'baltoro-secure-my-site' ),
 				'links' => array(

@@ -81,7 +81,7 @@ final class Upkeep implements Module {
 			'<p>' . esc_html(
 				sprintf(
 					/* translators: %d: number of days. */
-					__( 'To keep this site secure, we record logins, failed logins and changes to accounts, plugins, themes and security settings. Each record holds the time, the user name and the IP address. Records stay on this site and are deleted after %d days.', 'baltoro-secure-my-site' ),
+					__( 'To keep this site secure, we record logins, failed logins and changes to accounts, application passwords, plugins, themes, files, settings and content. Each record holds the time, the user name and the IP address, and for content the title of the post or the name of the file. Records stay on this site and are deleted after %d days.', 'baltoro-secure-my-site' ),
 					Store::retention_days()
 				)
 			) . '</p>'
@@ -162,8 +162,9 @@ final class Upkeep implements Module {
 		$per  = 200;
 		$rows = self::rows_for( $people, $per, max( 0, ( (int) $page - 1 ) * $per ) );
 		$data = array();
+		$ids  = array_column( $people, 'id' );
 		foreach ( $rows as $row ) {
-			$data[] = array(
+			$entry = array(
 				'group_id'    => 'swph-activity-log',
 				'group_label' => __( 'Security activity log', 'baltoro-secure-my-site' ),
 				'item_id'     => 'swph-event-' . $row['id'],
@@ -176,17 +177,33 @@ final class Upkeep implements Module {
 						'name'  => __( 'Event', 'baltoro-secure-my-site' ),
 						'value' => Events::label( (string) $row['event'] ),
 					),
-					array(
-						'name'  => __( 'IP address', 'baltoro-secure-my-site' ),
-						'value' => $row['ip'],
-					),
 				),
 			);
+			if ( self::acted( $row, $ids ) ) {
+				$entry['data'][] = array(
+					'name'  => __( 'IP address', 'baltoro-secure-my-site' ),
+					'value' => $row['ip'],
+				);
+			}
+			$data[] = $entry;
 		}
 		return array(
 			'data' => $data,
 			'done' => count( $rows ) < $per,
 		);
+	}
+
+	/**
+	 * Whether the person did this themselves, so the address on it is theirs.
+	 * A change to their account carries the address of whoever made it, and a
+	 * failed login names the account someone tried.
+	 *
+	 * @param array<string,mixed> $row Stored row.
+	 * @param int[]               $ids The person's account numbers.
+	 */
+	public static function acted( array $row, array $ids ): bool {
+		$who = (int) ( $row['user_id'] ?? 0 );
+		return $who > 0 && in_array( $who, $ids, true ) && ! in_array( $row['event'] ?? '', Events::NOT_THEIRS, true );
 	}
 
 	/**
@@ -224,11 +241,11 @@ final class Upkeep implements Module {
 		foreach ( $people as $person ) {
 			// A name without an account number is a failed login; with one, the
 			// number decides, because a name can be used again by someone else.
-			$who[] = $wpdb->prepare( "user_id = %d OR ( user_id = 0 AND user_login <> '' AND user_login = %s ) OR ( object_type = 'user' AND object_id = %s )", $person['id'], $person['login'], (string) $person['id'] );
+			$who[] = $wpdb->prepare( "user_id = %d OR ( user_id = 0 AND user_login <> '' AND user_login = %s ) OR ( object_type = 'user' AND object_id = %s )", $person['id'], $person['login'], (string) $person['id'] ) . ' OR ' . Store::authored( $person['id'] );
 		}
 		$who = implode( ' OR ', $who );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table; $who and $in_site are prepared.
-		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, created_at, event, ip FROM {$table} WHERE ( {$who} ){$in_site} ORDER BY id LIMIT %d OFFSET %d", $limit, $offset ), ARRAY_A );
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, created_at, event, user_id, ip FROM {$table} WHERE ( {$who} ){$in_site} ORDER BY id LIMIT %d OFFSET %d", $limit, $offset ), ARRAY_A );
 	}
 
 	/**

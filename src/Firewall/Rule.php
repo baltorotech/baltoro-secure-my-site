@@ -54,7 +54,7 @@ final class Rule {
 	 * "base64" adds what a value decodes to, and "slashes" turns runs of
 	 * slashes and "/./" into one slash.
 	 */
-	const TRANSFORMS = array( 'urldecode', 'entities', 'compress', 'nocomments', 'lower', 'base64', 'slashes' );
+	const TRANSFORMS = array( 'urldecode', 'entities', 'compress', 'nocomments', 'runcomments', 'opencomments', 'lower', 'base64', 'slashes' );
 
 	/**
 	 * Request methods a rule can name.

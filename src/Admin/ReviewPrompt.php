@@ -104,7 +104,7 @@ final class ReviewPrompt implements Module {
 		if ( $shown > 0 && $now - $shown > self::DAYS * DAY_IN_SECONDS ) {
 			return '';
 		}
-		if ( '' !== WhatsNew::pending() || array() !== Scan::open_findings( Scan::last() ) ) {
+		if ( '' !== WhatsNew::pending() || array() !== Scan::open_findings( Scan::last() ) || array() !== Scan::alarming_rows( Scan::last() ) ) {
 			return '';
 		}
 		$win = (string) ( $state['win'] ?? '' );

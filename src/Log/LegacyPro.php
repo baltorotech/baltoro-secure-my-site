@@ -56,11 +56,16 @@ final class LegacyPro {
 	}
 
 	/**
-	 * Tell Pro's alerts about an event.
+	 * Tell Pro's alerts about an event. Pro 1.0 names the changed settings from
+	 * "keys" only, so the weakened ones go back in there, first.
 	 *
 	 * @param array<string,mixed> $row The stored event.
 	 */
 	public static function pass_on( $row ): void {
+		$weakened = (string) ( $row['context']['weakened'] ?? '' );
+		if ( '' !== $weakened ) {
+			$row['context']['keys'] = implode( ', ', array_filter( array( $weakened, (string) ( $row['context']['keys'] ?? '' ) ), 'strlen' ) );
+		}
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The action Pro 1.0's alerts listen to.
 		do_action( 'bsmsp_event', $row );
 	}

@@ -61,6 +61,8 @@ final class Plugin {
 		Scan\CoreFiles::class,
 		Log\Upkeep::class,
 		Log\Recorder::class,
+		Log\SiteWatch::class,
+		Log\ContentWatch::class,
 		Admin\ActivityPage::class,
 		Badge::class,
 	);

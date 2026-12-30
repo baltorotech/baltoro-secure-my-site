@@ -334,7 +334,7 @@ final class Email implements Module {
 		return array(
 			'score'    => max( 0, min( 100, Score::of( $checks ) ) ),
 			'blocked'  => max( 0, Log::blocked_since( 7, $now ) ),
-			'scan'     => $ran ? ( array() === Scan::open_findings( $scan ) ? 'clean' : 'found' ) : 'not_run',
+			'scan'     => $ran ? ( array() === Scan::open_findings( $scan ) && array() === Scan::alarming_rows( $scan ) ? 'clean' : 'found' ) : 'not_run',
 			'next_fix' => self::next_fix( $checks ),
 		);
 	}
