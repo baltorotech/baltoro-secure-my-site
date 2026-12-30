@@ -206,6 +206,9 @@ This plugin connects to these services only when you take the action described.
 
 == Changelog ==
 
+= Unreleased =
+* Improved: with generic login errors on, the lost-password form no longer says whether an account exists for the username or email entered.
+
 = 1.3.2 =
 * New: the malware scan also checks the database: posts, settings, widgets, custom fields, comments, scheduled tasks and code snippets. It finds fake CAPTCHA scripts, hidden loaders and PHP backdoors. It only reads, and never changes or deletes anything.
 * New: the activity log also records changes to posts, pages, categories, media, comments, menus, widgets and WordPress settings, never the text of a post or comment.

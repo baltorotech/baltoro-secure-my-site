@@ -54,6 +54,9 @@ if ( ! class_exists( 'WP_Error' ) ) {
 		public function add( $code, $message ) {
 			$this->errors[ $code ][] = $message;
 		}
+		public function remove( $code ) {
+			unset( $this->errors[ $code ] );
+		}
 		public function get_error_message() {
 			$code = $this->get_error_code();
 			return $code ? $this->errors[ $code ][0] : '';
