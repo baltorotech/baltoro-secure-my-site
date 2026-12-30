@@ -220,6 +220,34 @@ class LoginProtectionTest extends TestCase {
 		$this->assertSame( 1, $checked );
 	}
 
+	public function test_lost_password_for_a_missing_account_gets_the_generic_message() {
+		$p      = new Protection();
+		$result = $p->generic_lostpassword_errors( new \WP_Error( 'invalidcombo', 'There is no account with that username or email address.' ) );
+		$this->assertSame( array( 'swph_lost_password' ), $result->get_error_codes() );
+		$this->assertSame( 'If an account exists for that username or email, we\'ve sent a link to reset the password.', $result->get_error_message() );
+	}
+
+	public function test_lost_password_for_an_existing_account_is_unchanged() {
+		$p      = new Protection();
+		$errors = new \WP_Error();
+		$this->assertSame( $errors, $p->generic_lostpassword_errors( $errors ) );
+		$this->assertSame( array(), $errors->get_error_codes() );
+	}
+
+	public function test_lost_password_with_empty_input_keeps_cores_message() {
+		$p      = new Protection();
+		$result = $p->generic_lostpassword_errors( new \WP_Error( 'empty_username', 'Please enter a username or email address.' ) );
+		$this->assertSame( array( 'empty_username' ), $result->get_error_codes() );
+	}
+
+	public function test_lost_password_stays_specific_when_generic_errors_are_off() {
+		$this->settings = array( 'login_generic_error' => false );
+		Settings::flush();
+		$p      = new Protection();
+		$result = $p->generic_lostpassword_errors( new \WP_Error( 'invalidcombo', 'There is no account with that username or email address.' ) );
+		$this->assertSame( array( 'invalidcombo' ), $result->get_error_codes() );
+	}
+
 	public function test_app_password_over_rest_refused_when_ip_locked() {
 		$p = new Protection();
 		$this->fail_times( $p, 5, 'x' );

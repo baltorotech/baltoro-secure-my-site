@@ -70,6 +70,7 @@ final class Protection implements Module {
 		add_action( 'wp_authenticate_application_password_errors', array( $this, 'enforce_app_password' ), 10, 1 );
 		add_action( 'application_password_failed_authentication', array( $this, 'record_app_password_failure' ) );
 		add_action( 'wp_login', array( $this, 'record_success' ), 10, 2 );
+		add_filter( 'lostpassword_errors', array( $this, 'generic_lostpassword_errors' ) );
 		add_filter( 'illegal_user_logins', array( $this, 'illegal_logins' ) );
 		add_filter( 'swph_login_locked', array( $this, 'locked_seconds' ), 10, 2 );
 		add_action( 'swph_daily', array( Counter::class, 'prune' ) );
@@ -137,6 +138,36 @@ final class Protection implements Module {
 			}
 		}
 		return $user;
+	}
+
+	/**
+	 * Hide whether a lost-password request matched an account.
+	 *
+	 * Core answers "There is no account with that username or email address",
+	 * which lets anyone check which usernames and emails exist. With generic
+	 * login errors on, that answer becomes the same wording a successful
+	 * request gets. Empty input keeps core's behaviour, since it reveals
+	 * nothing about any account.
+	 *
+	 * @param \WP_Error $errors Errors so far.
+	 * @return \WP_Error
+	 */
+	public function generic_lostpassword_errors( $errors ) {
+		if ( ! $errors instanceof \WP_Error || Plugin::in_recovery_mode() || $this->allowlisted() ) {
+			return $errors;
+		}
+		if ( ! Settings::get( 'login_generic_error', true ) ) {
+			return $errors;
+		}
+		$revealing = array_intersect( array( 'invalidcombo', 'invalid_email', 'invalid_username' ), $errors->get_error_codes() );
+		if ( ! $revealing ) {
+			return $errors;
+		}
+		foreach ( $revealing as $code ) {
+			$errors->remove( $code );
+		}
+		$errors->add( 'swph_lost_password', __( 'If an account exists for that username or email, we\'ve sent a link to reset the password.', 'baltoro-secure-my-site' ) );
+		return $errors;
 	}
 
 	/**
